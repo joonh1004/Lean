@@ -18,7 +18,7 @@ import RelationChoices from "./RelationChoices";
 import { linkResource, unlinkResource } from "./repository";
 import { useEditorSession } from "./useEditorSession.js";
 import "./editor.css";
-export default function Workspace({ sampleTasks, sampleEvents }) {
+export default function Workspace({ sampleTasks, sampleEvents, problemSave }) {
   const sampleView =
     new URLSearchParams(location.search).get("view") === "calendar-sample";
   const [view, setView] = useState(sampleView ? "calendar" : "today"),
@@ -135,6 +135,7 @@ export default function Workspace({ sampleTasks, sampleEvents }) {
     setEditor((current) => current === editor ? null : current);
   }
   function calendar(type = "할 일") {
+    if (problemSave.isPending()) return;
     const now = new Date();
     setMode(type);
     setMonth(new Date(now.getFullYear(), now.getMonth(), 1));
@@ -306,7 +307,9 @@ export default function Workspace({ sampleTasks, sampleEvents }) {
           <button
             className={view === "today" ? "nav-current" : "nav-item"}
             aria-current={view === "today" ? "page" : undefined}
+            disabled={!!problemSave.pending}
             onClick={() => {
+              if (problemSave.isPending()) return;
               setDetail(false);
               setView("today");
             }}
@@ -316,6 +319,7 @@ export default function Workspace({ sampleTasks, sampleEvents }) {
           <button
             className={view === "calendar" ? "nav-current" : "nav-item"}
             aria-current={view === "calendar" ? "page" : undefined}
+            disabled={!!problemSave.pending}
             onClick={() => calendar()}
           >
             캘린더
@@ -323,7 +327,9 @@ export default function Workspace({ sampleTasks, sampleEvents }) {
           <button
             className={view === "repository" ? "nav-current" : "nav-item"}
             aria-current={view === "repository" ? "page" : undefined}
+            disabled={!!problemSave.pending}
             onClick={() => {
+              if (problemSave.isPending()) return;
               setResourceSelection(null);
               setDetail(false);
               setView("repository");
@@ -334,7 +340,9 @@ export default function Workspace({ sampleTasks, sampleEvents }) {
           <button
             className={view === "quotes" ? "nav-current" : "nav-item"}
             aria-current={view === "quotes" ? "page" : undefined}
+            disabled={!!problemSave.pending}
             onClick={() => {
+              if (problemSave.isPending()) return;
               setDetail(false);
               setView("quotes");
             }}
@@ -344,7 +352,9 @@ export default function Workspace({ sampleTasks, sampleEvents }) {
           <button
             className={view === "dashboard" ? "nav-current" : "nav-item"}
             aria-current={view === "dashboard" ? "page" : undefined}
+            disabled={!!problemSave.pending}
             onClick={() => {
+              if (problemSave.isPending()) return;
               setDetail(false);
               setView("dashboard");
             }}
@@ -423,6 +433,7 @@ export default function Workspace({ sampleTasks, sampleEvents }) {
               store={data.store}
               commit={commit}
               initialSelection={resourceSelection}
+              problemSave={problemSave}
             />
           ) : (
             <p className="empty">저장소를 불러오지 못했어요.</p>

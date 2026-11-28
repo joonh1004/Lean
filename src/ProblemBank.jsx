@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { getProblem, inside, listProblems, overlaps, renderPreview, reviewGate, saveProblem, unconfiguredProvider } from './problemBank.js';
 import './problem-bank.css';
 
@@ -6,6 +6,7 @@ const fields = [['x', 'X'], ['y', 'Y'], ['w', '너비'], ['h', '높이']];
 const imageFormats = new Set(['image/png', 'image/jpeg', 'image/webp']);
 const hwpxOrigin = /^http:\/\/127\.0\.0\.1:\d+$/;
 const position = r => `X ${r.x}, Y ${r.y}, ${r.w} × ${r.h} px`;
+const saveError = '문제를 저장하지 못했어요. 저장 공간을 확인한 뒤 다시 시도해 주세요.';
 const statusReason = status => status === 'retained' ? '정답 표시가 남아 있어요.' :
   status === 'unknown' ? '정답 표시 상태가 미확인이에요.' : '근거가 있는 자동 판정이 없어요.';
 
@@ -20,22 +21,25 @@ function useBlobUrl(blob) {
   return current?.blob === blob ? current?.url : null;
 }
 
-export default function ProblemBank() {
+export default function ProblemBank({ problemSave }) {
+  const { pending, isPending, run, failedDraft } = problemSave;
+  const restored = failedDraft.current;
   const [entries, setEntries] = useState([]);
   const [subjectFilter, setSubjectFilter] = useState('');
   const [selected, setSelected] = useState(null);
-  const [source, setSource] = useState(null);
-  const [title, setTitle] = useState('');
-  const [subject, setSubject] = useState('');
-  const [answerStatus, setAnswerStatus] = useState('unknown');
-  const [edits, setEdits] = useState(null);
-  const [past, setPast] = useState([]);
-  const [rect, setRect] = useState({});
-  const [revision, setRevision] = useState(0);
-  const [approval, setApproval] = useState(null);
-  const [rendered, setRendered] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [source, setSource] = useState(restored?.source ?? null);
+  const [title, setTitle] = useState(restored?.title ?? '');
+  const [subject, setSubject] = useState(restored?.subject ?? '');
+  const [answerStatus, setAnswerStatus] = useState(restored?.answerStatus ?? 'unknown');
+  const [edits, setEdits] = useState(restored?.edits ?? null);
+  const [past, setPast] = useState(restored?.past ?? []);
+  const [rect, setRect] = useState(restored?.rect ?? {});
+  const [revision, setRevision] = useState(restored?.revision ?? 0);
+  const [approval, setApproval] = useState(restored?.approval ?? null);
+  const [rendered, setRendered] = useState(restored?.rendered ?? null);
+  const [reading, setReading] = useState(false);
+  const busy = reading || !!pending;
+  const [error, setError] = useState(restored?.error ?? '');
   const [status, setStatus] = useState('');
   const drag = useRef(null);
   const mounted = useRef(false);
@@ -46,16 +50,23 @@ export default function ProblemBank() {
   const decision = null; // No live provider runs in this local path.
   const gate = reviewGate({ revision, concerns: edits?.kept || [], answerStatus, decision, approvedRevision: approval });
   const canSave = !busy && preview && gate.canSave && title.trim() && subject.trim();
+  const draft = { source, title, subject, answerStatus, edits, past, rect, revision, approval, rendered, error };
+
+  useLayoutEffect(() => {
+    // Retain only the failed editor (including newer edits) in this app's memory.
+    if (failedDraft.current) failedDraft.current = draft;
+  });
 
   useEffect(() => {
     mounted.current = true;
     listProblems().then(items => { if (mounted.current) setEntries(items); },
-      () => { if (mounted.current) setError('저장된 문제 목록을 읽지 못했어요.'); });
+      () => { if (mounted.current) setError(current => current || '저장된 문제 목록을 읽지 못했어요.'); });
     return () => { mounted.current = false; };
   }, []);
 
   useEffect(() => {
-    if (!source || !edits) return;
+    // A restored approval refers to this exact blob, not a new render.
+    if (!source || !edits || preview) return;
     let live = true;
     // The same blob that appears here is saved and sent to the local HWPX writer.
     Promise.resolve().then(() => renderPreview(source.image, edits.crop, edits.marks, edits.kept)).then(
@@ -73,6 +84,7 @@ export default function ProblemBank() {
   }
 
   async function importImage(event) {
+    if (isPending()) return;
     const file = event.target.files[0];
     event.target.value = '';
     if (!file) return;
@@ -80,19 +92,21 @@ export default function ProblemBank() {
       setError('20MB 이하의 PNG, JPEG, WebP 이미지를 선택해 주세요.');
       return;
     }
-    setBusy(true);
+    setReading(true);
     setError('');
     const url = URL.createObjectURL(file);
     try {
       const image = new Image();
       image.src = url;
       await image.decode();
+      if (!mounted.current) return;
       const w = image.naturalWidth, h = image.naturalHeight;
       if (!w || !h || Math.max(w, h) > 10000 || w * h > 16000000) {
         setError('한 변 10,000px 이하, 총 1,600만 픽셀 이하의 이미지를 선택해 주세요.');
         return;
       }
       const full = { x: 0, y: 0, w, h };
+      failedDraft.current = null;
       setSource({ file, image, full });
       setSelected(null);
       setTitle(file.name.replace(/\.[^.]+$/, '').slice(0, 100));
@@ -105,7 +119,7 @@ export default function ProblemBank() {
       setError('이미지를 읽지 못했어요. 파일 형식을 확인해 주세요.');
     } finally {
       URL.revokeObjectURL(url);
-      setBusy(false);
+      setReading(false);
     }
   }
 
@@ -153,13 +167,13 @@ export default function ProblemBank() {
       Math.max(0, Math.min(source.full.h, Math.round((e.clientY - r.top) * source.full.h / r.height)))];
   }
   function selectRect(e) {
-    if (!drag.current) return;
+    if (isPending() || !drag.current) return;
     const [x, y] = drag.current, [x2, y2] = point(e);
     setRect({ x: Math.min(x, x2), y: Math.min(y, y2), w: Math.abs(x - x2), h: Math.abs(y - y2) });
   }
 
-  async function save() {
-    if (!canSave) return;
+  function save() {
+    if (isPending() || !canSave) return;
     const entry = {
       id: crypto.randomUUID(), title: title.trim(), subject: subject.trim().normalize('NFC'),
       original: source.file, originalName: source.file.name, cleaned: preview,
@@ -167,10 +181,11 @@ export default function ProblemBank() {
       answerStatus, automaticEligible: gate.automatic, decision, edits,
       savedAt: new Date().toISOString(),
     };
-    setBusy(true);
     setError('');
-    try {
+    setStatus('');
+    void run('문제를 저장하고 있어요…', async () => {
       await saveProblem(entry);
+      failedDraft.current = null;
       setEntries(current => [entry, ...current].map(({ id, title, subject, savedAt }) => ({ id, title, subject, savedAt })));
       setSubjectFilter('');
       setSelected(entry);
@@ -179,19 +194,19 @@ export default function ProblemBank() {
       setRendered(null);
       setPast([]);
       setStatus('문제를 저장했어요.');
-    } catch {
-      setError('문제를 저장하지 못했어요. 저장 공간을 확인한 뒤 다시 시도해 주세요.');
-    } finally {
-      setBusy(false);
-    }
+    }, () => {
+      failedDraft.current = { ...draft, error: saveError };
+      setError(saveError);
+    });
   }
 
   async function open(id) {
-    setBusy(true);
+    if (isPending()) return;
+    setReading(true);
     setError('');
     try { setSelected(await getProblem(id)); }
     catch { setError('저장된 문제를 읽지 못했어요.'); }
-    finally { setBusy(false); }
+    finally { setReading(false); }
   }
 
   const numericRect = Object.fromEntries(fields.map(([key]) => [key, Number(rect[key])]));
@@ -203,7 +218,7 @@ export default function ProblemBank() {
     <p className="pb-note">{provider.name} 실시간 연동 미설정 · 이미지 편집과 HWPX 변환은 로컬에서만 수행해요. 기기 동기화에서 직접 클라우드에 복사하면 저장한 문제의 원본과 정리 이미지가 전송돼요.</p>
     <label>문제 이미지 <input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={importImage} /></label>
     {error && <p role="alert" className="field-error">{error}</p>}
-    {status && <p role="status">{status}</p>}
+    {(pending || status) && <p role="status">{pending || status}</p>}
     {source && <fieldset disabled={busy} className="pb-edit">
       <legend>문제 정리</legend>
       <div className="pb-row">

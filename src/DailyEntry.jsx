@@ -39,11 +39,15 @@ function readSession(day) {
     return { day, state: assigned, error: storageMessage };
   }
 }
-export default function DailyEntry({ children }) {
-  const [session, setSession] = useState(null);
+export default function DailyEntry({ children, entry, session, pending }) {
+  const { didCommitSession, isPending, setSession } = entry;
   const [managing, setManaging] = useState(false);
   const requestedDay = useRef(null);
+  useLayoutEffect(() => {
+    didCommitSession(session);
+  }, [didCommitSession, session]);
   async function refresh(force = false) {
+    if (isPending()) return;
     const day = todayKey();
     if (!force && requestedDay.current === day) return;
     requestedDay.current = day;
@@ -71,7 +75,7 @@ export default function DailyEntry({ children }) {
       window.removeEventListener("focus", checkDay);
       document.removeEventListener("visibilitychange", checkDay);
     };
-  }, []);
+  }, [pending]);
   async function finish(input, composing) {
     const day = todayKey();
     if (day !== session.day) {

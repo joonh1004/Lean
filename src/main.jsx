@@ -1,8 +1,9 @@
-import React from "react";
+import React, { useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import Workspace from "./Workspace";
 import DailyEntry from "./DailyEntry";
 import SyncPanel from "./SyncPanel.jsx";
+import { createDailyEntryState } from "./dailyEntryState.js";
 import "./style.css";
 import "./flow.css";
 const titles = [
@@ -68,11 +69,20 @@ const events = [
     subject: "강연",
   },
 ];
-createRoot(document.getElementById("root")).render(
-  <>
-    <DailyEntry>
-      <Workspace sampleTasks={initialTasks} sampleEvents={events} />
-    </DailyEntry>
-    <SyncPanel />
-  </>,
-);
+function App() {
+  const [entry] = useState(createDailyEntryState);
+  // Read pending and the gate session together, including at React commit.
+  const { pending, session } = useSyncExternalStore(entry.subscribe, entry.getSnapshot);
+  const failedDraft = useRef(null);
+  const problemSave = { pending, isPending: entry.isPending, run: entry.run, failedDraft };
+  return (
+    <>
+      <DailyEntry entry={entry} session={session} pending={pending}>
+        <Workspace sampleTasks={initialTasks} sampleEvents={events} problemSave={problemSave} />
+      </DailyEntry>
+      <SyncPanel problemSave={problemSave} />
+    </>
+  );
+}
+
+createRoot(document.getElementById("root")).render(<App />);

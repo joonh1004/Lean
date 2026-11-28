@@ -14,7 +14,7 @@ import { createRecord, updateRecord, deleteRecord } from "./records";
 import "./repository.css";
 import ProblemBank from "./ProblemBank.jsx";
 import { useEditorSession } from "./useEditorSession.js";
-export default function Repository({ store, commit, initialSelection = null }) {
+export default function Repository({ store, commit, initialSelection = null, problemSave }) {
   const [bankOpen, setBankOpen] = useState(false);
   const folders = store.folders || [],
     resources = store.records.filter((r) => ["note", "link"].includes(r.type));
@@ -245,7 +245,8 @@ export default function Repository({ store, commit, initialSelection = null }) {
           저장소
         </h1>
         <div>
-          <button aria-pressed={bankOpen} onClick={() => setBankOpen(!bankOpen)}>
+          <button aria-pressed={bankOpen} disabled={!!problemSave.pending}
+            onClick={() => { if (!problemSave.isPending()) setBankOpen(open => !open); }}>
             문제은행
           </button>
           {!bankOpen && <>
@@ -268,7 +269,7 @@ export default function Repository({ store, commit, initialSelection = null }) {
           </>}
         </div>
       </header>
-      {bankOpen ? <ProblemBank /> : <>
+      {bankOpen ? <ProblemBank problemSave={problemSave} /> : <>
       <div className="repository-surface">
         <nav className="folder-pane" aria-label="폴더 탐색">
           <h2>폴더</h2>

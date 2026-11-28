@@ -50,6 +50,125 @@ async function saveFixture(page) {
   return page.getByRole('button', { name: 'HWPX 다운로드' });
 }
 
+for (const scenario of ['success', 'abort', 'midnight abort']) {
+  test(`pending problem save blocks app exits: ${scenario}`, async ({ page }) => {
+    const fail = scenario !== 'success';
+    const midnight = scenario === 'midnight abort';
+    if (midnight) await page.clock.install({ time: new Date(2026, 7, 13, 23, 59) });
+    await start(page);
+    await openBank(page);
+    const bytes = await fixture(page);
+    const name = '합성 문제';
+    const bank = page.getByRole('region', { name: '문제은행' });
+    const menu = page.getByRole('navigation', { name: '주 메뉴' });
+    const today = menu.getByRole('button', { name: '오늘', exact: true });
+    const toggle = page.getByRole('button', { name: '문제은행', exact: true });
+    const sync = page.getByRole('button', { name: '기기 동기화', exact: true });
+    const title = bank.getByLabel('문제 제목');
+    const save = bank.getByRole('button', { name: '최종 저장' });
+    await bank.getByLabel('문제 이미지').setInputFiles({ name: 'fixture.png', mimeType: 'image/png', buffer: bytes });
+    await title.fill(name);
+    await bank.getByLabel('과목', { exact: true }).fill('수학');
+    await rect(page, [4, 3, 70, 52], '이 영역으로 자르기');
+    await bank.getByRole('button', { name: '현재 미리보기 승인' }).click();
+    const previewBytes = () => bank.getByRole('img', { name: '정리 미리보기' }).evaluate(async img =>
+      Array.from(new Uint8Array(await (await fetch(img.src)).arrayBuffer())));
+    const approvedPng = await previewBytes();
+
+    await page.evaluate(async fail => {
+      const { workspaceLock } = await import('/src/workspaceStorage.js');
+      await new Promise(ready => void workspaceLock(() => new Promise(release => {
+        window.releaseProblemSave = release;
+        ready();
+      })));
+      if (!fail) return;
+      const transaction = IDBDatabase.prototype.transaction;
+      IDBDatabase.prototype.transaction = function (store, mode, ...options) {
+        const tx = transaction.call(this, store, mode, ...options);
+        if (this.name === 'lean-problem-bank' && store === 'problems' && mode === 'readwrite') {
+          IDBDatabase.prototype.transaction = transaction;
+          queueMicrotask(() => tx.abort());
+        }
+        return tx;
+      };
+    }, fail);
+
+    try {
+      await save.click();
+      await expect(toggle).toBeDisabled();
+      for (const button of await menu.getByRole('button').all()) await expect(button).toBeDisabled();
+      await expect(sync).toBeDisabled();
+      await expect(title).toBeDisabled();
+      await expect(bank.getByRole('status')).toHaveText('문제를 저장하고 있어요…');
+      // A real pointer click on Today, without waiting for it to become enabled.
+      await today.scrollIntoViewIfNeeded();
+      const target = await today.boundingBox();
+      await page.mouse.click(target.x + target.width / 2, target.y + target.height / 2);
+      await expect(bank).toBeVisible();
+      if (midnight) {
+        await page.clock.fastForward(90_000);
+        await expect(bank.getByRole('status')).toHaveText('문제를 저장하고 있어요…');
+        await expect(page.getByRole('textbox', { name: '문구 입력' })).toBeHidden();
+      }
+    } finally {
+      await page.evaluate(() => window.releaseProblemSave());
+    }
+
+    const ids = () => page.evaluate(async () => (await import('/src/problemBank.js')).problemIds());
+    if (fail) {
+      if (midnight) {
+        const input = page.getByRole('textbox', { name: '문구 입력' });
+        await expect(input).toBeVisible();
+        await input.fill(await page.getByRole('blockquote').innerText());
+        await page.getByRole('button', { name: '시작', exact: true }).click();
+        await openBank(page);
+      }
+      await expect(bank.getByRole('alert')).toContainText('문제를 저장하지 못했어요');
+      expect(await ids()).toEqual([]);
+      await expect(save).toBeEnabled();
+      await expect(title).toHaveValue(name);
+      await expect(bank.getByLabel('과목', { exact: true })).toHaveValue('수학');
+      expect(await previewBytes()).toEqual(approvedPng);
+      await toggle.click();
+      await expect(bank).toBeHidden();
+      await toggle.click();
+      await expect(title).toHaveValue(name);
+      await today.click();
+      await expect(bank).toBeHidden();
+      await openBank(page);
+      await expect(title).toHaveValue(name);
+      await expect(bank.getByRole('alert')).toContainText('문제를 저장하지 못했어요');
+      await expect(bank.getByText('현재 버전 승인됨')).toBeVisible();
+      await save.click();
+    }
+    await expect(bank.getByRole('status')).toHaveText('문제를 저장했어요.');
+    await expect(sync).toBeEnabled();
+    await toggle.click();
+    await expect(bank).toBeHidden();
+    await today.click();
+    await expect(page.getByRole('heading', { name: '오늘', exact: true })).toBeVisible();
+    await page.reload();
+    await openBank(page);
+    await expect(title).toHaveCount(0);
+    await expect(bank.getByRole('button', { name, exact: true })).toHaveCount(1);
+    const saved = await page.evaluate(async () => {
+      const { getProblem, problemIds } = await import('/src/problemBank.js');
+      const ids = await problemIds();
+      const item = await getProblem(ids[0]);
+      return { ids, title: item.title, revision: item.revision, approvedRevision: item.approvedRevision,
+        original: Array.from(new Uint8Array(await item.original.arrayBuffer())),
+        cleaned: Array.from(new Uint8Array(await item.cleaned.arrayBuffer())) };
+    });
+    expect(saved.ids).toHaveLength(1);
+    expect(saved.title).toBe(name);
+    // Import creates revision 1; the single crop creates the approved revision 2.
+    expect(saved.revision).toBe(2);
+    expect(saved.approvedRevision).toBe(2);
+    expect(saved.original).toEqual(Array.from(bytes));
+    expect(saved.cleaned).toEqual(approvedPng);
+  });
+}
+
 async function watchExportRequests(page) {
   await page.addInitScript(() => {
     window.exportMethods = [];

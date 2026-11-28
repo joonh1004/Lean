@@ -36,7 +36,7 @@ function saveFile(payload) {
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 
-export default function SyncPanel() {
+export default function SyncPanel({ problemSave }) {
   const dialog = useRef(null), client = useRef(null), working = useRef(false);
   const [user, setUser] = useState(null), [busy, setBusy] = useState(false);
   const [comparison, setComparison] = useState(null), [message, setMessage] = useState(''), [error, setError] = useState('');
@@ -130,6 +130,7 @@ export default function SyncPanel() {
     }), invalidate);
   }
   async function download() {
+    if (problemSave.isPending()) return;
     const {owner, cloud, cloudHash, guard} = comparison;
     if (!window.confirm('저장하지 않은 편집은 사라져요. 지금 저장된 작업공간은 로컬 백업으로 남기고, 비교한 클라우드 버전을 열까요?')) return;
     await run(async () => {
@@ -161,7 +162,8 @@ export default function SyncPanel() {
   }
 
   return <>
-    <button type="button" className="sync-launch" onClick={() => dialog.current.showModal()}>기기 동기화</button>
+    <button type="button" className="sync-launch" disabled={!!problemSave.pending}
+      onClick={() => { if (!problemSave.isPending()) dialog.current.showModal(); }}>기기 동기화</button>
     <dialog ref={dialog} className="sync-panel" aria-labelledby="sync-title"
       onCancel={event => { if (working.current) event.preventDefault(); }}>
       <header><h2 id="sync-title">기기 동기화</h2>
@@ -194,14 +196,15 @@ export default function SyncPanel() {
             {comparison.localPayload !== null && !['same','cloud'].includes(comparison.status) && <button onClick={() => send('local')} disabled={busy}>
               {comparison.status === 'empty' ? '클라우드에 처음 복사' : '이 브라우저 복사본을 클라우드에 저장'}
             </button>}
-            {comparison.cloud.payload !== null && comparison.status !== 'same' && <button onClick={download} disabled={busy}>이 브라우저 백업 후 클라우드 복사본 열기</button>}
+            {comparison.cloud.payload !== null && comparison.status !== 'same' && <button onClick={download} disabled={busy || !!problemSave.pending}>이 브라우저 백업 후 클라우드 복사본 열기</button>}
             </>}
           </div>
         </section>}
       </>}
       {supported() && backups.length > 0 && <section aria-label="로컬 백업">
         <h3>이 브라우저의 백업</h3>
-        {backups.map(({id,at}) => <button key={id} disabled={busy} onClick={() => {
+        {backups.map(({id,at}) => <button key={id} disabled={busy || !!problemSave.pending} onClick={() => {
+          if (problemSave.isPending()) return;
           if (window.confirm('저장하지 않은 편집은 사라져요. 현재 작업공간을 백업하고 선택한 로컬 백업을 열까요?'))
             run(async () => { await restoreLocal(id); location.reload(); });
         }}>{new Date(at).toLocaleString()} · {id === 'legacy' ? '기존 브라우저 데이터' : id.slice(0,8)} 열기</button>)}
