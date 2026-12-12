@@ -214,6 +214,14 @@ function QuoteGate({
                 aria-describedby="quote-hint"
                 disabled={!!pending}
                 onChange={updateInput}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    if (matched) {
+                      e.currentTarget.form.requestSubmit();
+                    }
+                  }
+                }}
                 onCompositionStart={() => {
                   if (isPending()) return;
                   compositionRef.current = true;

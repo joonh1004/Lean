@@ -1,3 +1,4 @@
+import StudySchedule from "./StudySchedule";
 import QuoteLibrary from "./QuoteLibrary";
 import WorkspaceDashboard from "./WorkspaceDashboard";
 import React, { useState, useRef, useEffect } from "react";
@@ -317,6 +318,18 @@ export default function Workspace({ sampleTasks, sampleEvents, problemSave }) {
             오늘
           </button>
           <button
+            className={view === "study" ? "nav-current" : "nav-item"}
+            aria-current={view === "study" ? "page" : undefined}
+            disabled={!!problemSave.pending}
+            onClick={() => {
+              if (problemSave.isPending()) return;
+              setDetail(false);
+              setView("study");
+            }}
+          >
+            시간표
+          </button>
+          <button
             className={view === "calendar" ? "nav-current" : "nav-item"}
             aria-current={view === "calendar" ? "page" : undefined}
             disabled={!!problemSave.pending}
@@ -378,7 +391,9 @@ export default function Workspace({ sampleTasks, sampleEvents, problemSave }) {
             )}
           </p>
         )}
-        {view === "quotes" ? (
+        {view === "study" ? (
+          <StudySchedule />
+        ) : view === "quotes" ? (
           <QuoteLibrary />
         ) : view === "dashboard" ? (
           <WorkspaceDashboard />
@@ -393,6 +408,7 @@ export default function Workspace({ sampleTasks, sampleEvents, problemSave }) {
               </div>
               <span className="sample">{stamp}</span>
             </header>
+            <StudySchedule onOpen={() => setView("study")} />
             <div className="today-columns">
               {[
                 ["task", "할 일", tasks],
