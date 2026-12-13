@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useRef } from "react";
 import { dateKey } from "./calendar";
 import "./study.css";
+import { workspaceStorage, localWrite } from "./workspaceStorage.js";
 
 // 정규 시간표. 두 교시 사이의 빈 시간은 휴식 또는 식사로 표시합니다.
 const periods = [
@@ -34,7 +35,7 @@ function shift(day, n) {
   return dateKey(d);
 }
 function readPlan() {
-  const value = JSON.parse(localStorage.getItem(storageKey) ?? "{}");
+  const value = JSON.parse(workspaceStorage.getItem(storageKey) ?? "{}");
   if (
     !value ||
     Array.isArray(value) ||
@@ -112,14 +113,16 @@ export default function StudySchedule({ onOpen }) {
         : next < 0
           ? "오늘 학습 종료"
           : pause(next - 1) + " 시간";
-  function save(update) {
+  async function save(update) {
     try {
-      const fresh = readPlan();
-      const result = update(fresh);
-      localStorage.setItem(storageKey, JSON.stringify(fresh));
-      setPlan(fresh);
-      notify(result);
-      dialog.current?.close();
+      await localWrite(() => {
+        const fresh = readPlan();
+        const result = update(fresh);
+        workspaceStorage.setItem(storageKey, JSON.stringify(fresh));
+        setPlan(fresh);
+        notify(result);
+        dialog.current?.close();
+      });
     } catch {
       notify("저장하지 못했어요. 브라우저 저장 공간과 권한을 확인해 주세요.");
     }

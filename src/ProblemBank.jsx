@@ -215,7 +215,7 @@ export default function ProblemBank({ problemSave }) {
   return <section className="problem-bank" aria-labelledby="problem-bank-heading">
     <h2 id="problem-bank-heading">문제은행</h2>
     <p>문제 이미지를 가져와 여백과 표식을 정리하고 과목별로 저장하세요. 원본은 그대로 보관해요.</p>
-    <p className="pb-note">{provider.name} 실시간 연동 미설정 · 이미지 편집과 HWPX 변환은 로컬에서만 수행해요. 기기 동기화에서 직접 클라우드에 복사하면 저장한 문제의 원본과 정리 이미지가 전송돼요.</p>
+    <p className="pb-note">{provider.name} 실시간 연동 미설정 · 이미지 편집과 HWPX 변환은 로컬에서만 수행해요. 자동 동기화에 로그인하면 저장한 문제의 원본과 정리 이미지가 전송돼요.</p>
     <label>문제 이미지 <input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={importImage} /></label>
     {error && <p role="alert" className="field-error">{error}</p>}
     {(pending || status) && <p role="status">{pending || status}</p>}

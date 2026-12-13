@@ -53,9 +53,19 @@ function validateProblems(problems) {
     new Set(problems.map(p => p.id)).size !== problems.length) throw invalid();
 }
 
-export async function encodeSnapshot({ records, quotes, problems }) {
+function validateStudy(raw) {
+  if (raw == null) return;
+  if (typeof raw !== "string") throw invalid();
+  const plan = JSON.parse(raw);
+  if (!object(plan) || Object.entries(plan).some(([k,v]) =>
+    !/^\d{4}-\d{2}-\d{2}\.[0-8]$/.test(k) || typeof v !== "string")) throw invalid();
+}
+
+export async function encodeSnapshot({ records, quotes, problems, study }) {
+  validateStudy(study);
   validateDocuments(records, quotes);
   const header = {version:1, records, quotes, problems:[]};
+  if (study != null) header.study = study;
   let size = encoder.encode(JSON.stringify(header)).length;
   if (size > maxSnapshot) throw tooLarge();
   for await (const { original, cleaned, ...metadata } of problems) {
@@ -75,6 +85,7 @@ export function decodeSnapshot(payload, { images = true } = {}) {
   try { value = JSON.parse(payload); } catch { throw invalid(); }
   if (value?.version !== 1) throw new Error('지원하지 않는 동기화 스냅샷 버전이에요.');
   validateDocuments(value.records, value.quotes);
+  validateStudy(value.study);
   validateProblems(value.problems);
   if (images) value.problems = value.problems.map(({ original, cleaned, ...meta }) => ({
     ...meta, original:decodeImage(original, 'original'), cleaned:decodeImage(cleaned, 'cleaned'),

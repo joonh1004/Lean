@@ -4,7 +4,8 @@ import { problemIds, getProblem, stageProblems } from './problemBank.js';
 import { pointerKey, registry, assertActive, profileKey, workspaceStorage, workspaceLock } from './workspaceStorage.js';
 export { workspaceStorage, registry };
 
-const readDocuments = () => ({records:workspaceStorage.getItem(RECORDS_KEY), quotes:workspaceStorage.getItem(STORAGE_KEY)});
+const studyKey = 'lean.study.v1';
+const readDocuments = () => ({study:workspaceStorage.getItem(studyKey), records:workspaceStorage.getItem(RECORDS_KEY), quotes:workspaceStorage.getItem(STORAGE_KEY)});
 
 export async function localGuard() {
   assertActive();
@@ -44,7 +45,7 @@ const backup = id => ({id, at:new Date().toISOString()});
 export const importLocal = (data, expected, {verifyRemote, afterActivate} = {}) => workspaceLock(async () => {
   await requireUnchanged(expected);
   const id = crypto.randomUUID();
-  const keys = [[RECORDS_KEY,data.records],[STORAGE_KEY,data.quotes]];
+  const keys = [[RECORDS_KEY,data.records],[STORAGE_KEY,data.quotes],[studyKey,data.study ?? null]];
   try {
     for (const [key, raw] of keys) if (raw !== null) localStorage.setItem(profileKey(id, key), raw);
     await stageProblems(id, data.problems);
