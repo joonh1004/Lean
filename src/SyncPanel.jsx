@@ -3,6 +3,8 @@ import { captureLocal, importLocal, localGuard, registry, restoreLocal, withUnch
 import { createSyncRemote, decodeSnapshot, digest, encodeSnapshot, syncStatus } from './syncProtocol.js';
 import config from 'virtual:lean-sync-config';
 import './sync.css';
+import { bindMember, memberName } from './workspaceStorage.js';
+import Login, { AccountContext, choosePersistence } from './Login.jsx';
 import { useAutoSync } from './useAutoSync.js';
 
 const supported = () => window.isSecureContext && navigator.locks && crypto.subtle && window.indexedDB;
@@ -37,13 +39,46 @@ function saveFile(payload) {
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 
-export default function SyncPanel({ problemSave }) {
+export default function SyncPanel({ problemSave, children }) {
   const dialog = useRef(null), client = useRef(null), working = useRef(false);
-  const [user, setUser] = useState(null), [busy, setBusy] = useState(false);
+  const [account, setUser] = useState(undefined), [busy, setBusy] = useState(false);
   const [comparison, setComparison] = useState(null), [message, setMessage] = useState(''), [error, setError] = useState('');
-  const auto = useAutoSync({ config: supported() ? config : null, client, dialog, working, user, setUser, setComparison, problemSave, readBase, remember });
+  const ownerKey = "lean.ownerLogin.v1." + config?.url;
+  const rememberOwner = useRef(false);
+  const [verified, setVerified] = useState(null);
+  const user = verified && verified === account?.id ? account : null;
+  const {auto, ready} = useAutoSync({ config: supported() ? config : null, client, dialog, working, user, setUser, setComparison, problemSave, readBase, remember });
+  const [authError, setAuthError] = useState("");
+  React.useEffect(() => {
+    let closed = false;
+    setAuthError("");
+    if (!account) {
+      setVerified(null);
+      dialog.current?.close();
+      return;
+    }
+    // Confirm access through the owner's RLS policy before mounting local records.
+    async function check() {
+      try {
+        const {data, error} = await client.current.from("lean_sync_workspace")
+          .select("owner_id,username,original_owner").eq("owner_id", account.id).maybeSingle();
+        if (closed) return;
+        if (error || !data) throw Error();
+        if (data.original_owner && data.username === "joonh1004" && account.email && rememberOwner.current) {
+          try { localStorage.setItem(ownerKey, account.email); } catch {}
+        }
+        rememberOwner.current = false;
+        bindMember(data, account.id);
+        setVerified(account.id);
+      } catch {
+        if (!closed) setAuthError("계정 정보를 확인하지 못했어요. 인터넷 연결과 Supabase의 002 회원가입 SQL 적용 여부를 확인해 주세요.");
+      }
+    }
+    void check();
+    return () => { closed = true; };
+  }, [account?.id]);
   let backups = [];
-  try { backups = registry().backups; } catch { }
+  try { if (user) backups = registry().backups; } catch { }
 
   async function run(action, onError) {
     if (working.current) return;
@@ -53,22 +88,38 @@ export default function SyncPanel({ problemSave }) {
     catch (err) { onError?.(); setError(err instanceof Error ? err.message : '동기화 요청을 완료하지 못했어요. 다시 비교해 주세요.'); }
     finally { working.current = false; setBusy(false); }
   }
-  async function signIn(event) {
+  async function signIn(event, signup) {
     event.preventDefault();
     const form = event.currentTarget;
     const inputs = new FormData(form);
-    form.reset();
     await run(async () => {
-      const { createClient } = await import('@supabase/supabase-js');
-      client.current ||= createClient(config.url, config.key, {
-        auth: { persistSession: true, detectSessionInUrl: false, autoRefreshToken: true },
-        db: { timeout: 30000 },
-      });
-      const { data, error } = await client.current.auth.signInWithPassword({ email: inputs.get('email').trim(), password: inputs.get('password') });
-      if (error || !data.user) throw new Error('로그인하지 못했어요. 계정과 연결 상태를 확인해 주세요.');
+      const id = inputs.get("id").trim().toLowerCase();
+      const password = inputs.get("password");
+      const validId = /^[a-z][a-z0-9_]{3,19}$/.test(id);
+      if (!validId && (signup || !id.includes("@"))) throw Error("아이디는 영문자로 시작하는 4~20자의 영문, 숫자, 밑줄 조합이에요.");
+      if (signup && id === "joonh1004") throw Error("이미 사용 중인 아이디예요.");
+      if (signup && password !== inputs.get("repeat")) throw Error("비밀번호가 일치하지 않아요.");
+      if (signup && new TextEncoder().encode(password).length > 72) throw Error("비밀번호는 72바이트 이하로 입력해 주세요.");
+      choosePersistence(inputs.has("keep"));
+      let email = validId ? id + "@lean-users.invalid" : id;
+      if (id === "joonh1004") {
+        email = localStorage.getItem(ownerKey);
+        if (!email) throw Error("이 브라우저에서는 처음 한 번 기존 이메일을 아이디 칸에 입력하고 ‘이 기기에 아이디 연결 저장’을 체크해 로그인해 주세요.");
+      }
+      rememberOwner.current = !signup && !validId && inputs.has("alias");
+      const credentials = {email, password};
+      const {data,error} = signup
+        ? await client.current.auth.signUp(credentials)
+        : await client.current.auth.signInWithPassword(credentials);
+      if (error?.status === 429) throw Error("요청이 너무 많아요. 잠시 후 다시 시도해 주세요.");
+      if (signup && (["user_already_exists","email_exists"].includes(error?.code) || /already registered|already exists/i.test(error?.message || "")))
+        throw Error("이미 사용 중인 아이디예요.");
+      if (signup && error) throw Error("가입하지 못했어요. 아이디 중복과 가입 설정을 확인해 주세요.");
+      if (error || !data.user) throw Error("아이디 또는 비밀번호를 확인해 주세요.");
+      if (!data.session) throw Error("로그인 세션이 없어요. 이메일 인증 설정을 확인해 주세요.");
       setUser(data.user);
       setComparison(null);
-      setMessage('창을 닫으면 자동 동기화가 시작돼요.');
+      setMessage('');
     });
   }
   async function signOut() {
@@ -76,6 +127,7 @@ export default function SyncPanel({ problemSave }) {
       const { error } = await client.current.auth.signOut({ scope: 'local' });
       if (error) throw new Error('로그아웃 요청이 실패했어요. 연결을 확인하고 다시 시도하세요.');
       setUser(null); setComparison(null);
+      location.reload();
       setMessage('로그아웃했어요. 이 브라우저에 저장된 내용은 그대로예요.');
     });
   }
@@ -163,37 +215,30 @@ export default function SyncPanel({ problemSave }) {
     });
   }
 
+  if (!config || !supported()) return <Login notice={!config ? "Supabase 연결 설정을 확인해 주세요." : "HTTPS와 최신 브라우저가 필요해요."} />;
+  if (account === undefined) return <Login notice={auto || "로그인 확인 중…"}>
+    {auto && <button onClick={() => location.reload()}>다시 시도</button>}
+  </Login>;
+  if (!account) return <Login clearError={() => setError("")} onSubmit={signIn} busy={busy} error={error} />;
+  if (!user) return <Login notice={authError || "계정 확인 중…"} error={error}>
+    {authError && <><button onClick={() => location.reload()}>다시 시도</button>
+      <button disabled={busy} onClick={signOut}>로그아웃</button></>}
+  </Login>;
+  const open = () => { if (!problemSave.isPending()) dialog.current?.showModal(); };
+  const issue = ["충돌 · 비교 필요", "동기화 재시도", "연결 오류"].includes(auto);
   return <>
-    {(!user || auto === "충돌 · 비교 필요" ||
-      auto === "동기화 재시도" ||
-      auto === "연결 오류") && (
-        <button
-          type="button"
-          className="sync-launch"
-          disabled={!!problemSave.pending}
-          onClick={() => {
-            if (!problemSave.isPending())
-              dialog.current.showModal();
-          }}
-        >
-          {user ? auto : "로그인"}
-        </button>
-      )}
+    {ready ? <AccountContext.Provider value={open}>{children}</AccountContext.Provider> :
+      <Login notice={issue ? auto : "저장된 기록을 확인하고 있어요…"}>
+        {issue && <button onClick={open}>계정 관리 및 동기화</button>}
+      </Login>}
+    {ready && issue && <button type="button" className="sync-launch" onClick={open}>{auto}</button>}
     <dialog ref={dialog} className="sync-panel" aria-labelledby="sync-title"
       onCancel={event => { if (working.current) event.preventDefault(); }}>
       <header><h2 id="sync-title">기기 동기화</h2>
         <button type="button" disabled={busy} onClick={() => dialog.current.close()}>닫기</button></header>
-      <p>로그인 후 이 창을 닫으면 자동으로 동기화해요. 시간표, 저장된 캘린더, 메모, 링크, 폴더, 명언, 문제은행 원본 및 정리 이미지가 포함돼요. 저장하지 않은 편집은 포함되지 않아요.</p>
-      <p>이 기기에 로그인이 유지돼요. 충돌이 발생하면 복사본을 비교하세요.</p>
-      {!supported() ? <p>동기화에는 HTTPS(또는 로컬 주소)와 최신 브라우저가 필요해요.</p>
-        : !config ? <p>이 빌드에는 클라우드 설정이 없어요. 브라우저 저장은 그대로 사용해요.</p>
-          : !user ? <form onSubmit={signIn}>
-            <p>이 빌드에 연결된 Supabase 프로젝트의 소유자 계정으로 로그인하세요.</p>
-            <label>이메일 <input type="email" name="email" autoComplete="username" required disabled={busy} /></label>
-            <label>비밀번호 <input type="password" name="password" autoComplete="current-password" required disabled={busy} /></label>
-            <button disabled={busy}>로그인</button>
-          </form> : <>
-            <p>계정: {user.email || user.id}</p>
+      <p>창을 닫으면 저장된 기록과 시간표, 문제 이미지가 자동으로 동기화돼요.</p>
+      <p>로그아웃해도 이 브라우저에 저장된 기록은 남아요.</p>
+            <p>계정: {memberName}</p>
             <div className="sync-actions">
               <button onClick={compare} disabled={busy}>저장된 복사본 비교</button>
               <button onClick={savePrevious} disabled={busy}>이전 클라우드 백업 파일 저장</button>
@@ -215,7 +260,6 @@ export default function SyncPanel({ problemSave }) {
                 </>}
               </div>
             </section>}
-          </>}
       {supported() && backups.length > 0 && <section aria-label="로컬 백업">
         <h3>이 브라우저의 백업</h3>
         {backups.map(({ id, at }) => <button key={id} disabled={busy || !!problemSave.pending} onClick={() => {

@@ -1,0 +1,27 @@
+.lean-entry {
+  display:grid; place-items:center; min-height:100vh; min-height:100dvh;
+  padding:24px 16px; background:linear-gradient(130deg,#e0f5f2,#eff4fc 48%,#ebe5fa);
+}
+.lean-entry section {
+  width:min(406px,100%); min-width:0; padding:clamp(24px,6vw,40px); background:white;
+  border:1px solid #ffffffd9; border-radius:26px; box-shadow:0 20px 60px #34437517;
+}
+.lean-word { display:flex; align-items:center; gap:11px; font-size:23px; font-weight:750; letter-spacing:-.8px; margin-bottom:30px }
+.lean-word span { display:grid; grid-auto-flow:column; place-content:center; width:40px; height:40px; border-radius:13px; background:#243247; color:white }
+.lean-word i { font-style:normal; color:#7de2ce }
+.lean-entry h1 {margin:0 0 22px; font-size:21px}
+.lean-entry label {display:flex; align-items:center; gap:8px; font-weight:600; margin:18px 0 8px; font-size:13px}
+.lean-entry input:not([type=checkbox]) {display:block;width:100%;height:47px;border:1px solid #d5dfea;border-radius:12px;background:#f8faff;padding:0 14px;font:inherit;font-size:16px;color:inherit}
+.lean-entry input[type=checkbox] {accent-color:#365789;width:16px;height:16px;margin:0}
+.lean-entry .lean-keep {font-weight:500;cursor:pointer;width:fit-content}
+.lean-pass {position:relative}
+.lean-entry .lean-pass input:not([type=checkbox]) {padding-right:68px}
+.lean-pass button {position:absolute;right:4px;top:4px;height:39px;padding:0 10px;font-size:12px;color:#425c82;background:transparent}
+.lean-entry button[type=submit],.lean-entry section>button {width:100%;background:#304e7b;color:white;font-weight:650;border-radius:12px;padding:14px;margin-top:18px}
+.lean-entry button:hover {filter:brightness(1.09)}
+.lean-entry [role=alert] {color:#a23030;margin-bottom:0}
+.lean-entry [role=status] {line-height:1.7;word-break:keep-all}
+.lean-entry .lean-switch {display:block;margin:16px auto 0;background:transparent;color:#365789;padding:6px 16px;font-weight:650}
+.lean-entry small {display:block;color:#536781;margin-top:8px;font-size:12px;line-height:1.6;word-break:keep-all}
+.workspace-name,.sidebar-bottom span {overflow-wrap:anywhere;min-width:0}
+.quote-meta .lean-account {background:transparent;padding:6px;color:#365789}

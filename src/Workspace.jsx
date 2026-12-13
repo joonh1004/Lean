@@ -1,3 +1,5 @@
+import { memberName } from "./workspaceStorage.js";
+import { AccountButton } from "./Login.jsx";
 import StudySchedule from "./StudySchedule";
 import QuoteLibrary from "./QuoteLibrary";
 import WorkspaceDashboard from "./WorkspaceDashboard";
@@ -38,7 +40,7 @@ export default function Workspace({ sampleTasks, sampleEvents, problemSave }) {
       const seed = {
         version: 1,
         records: [
-          ...sampleTasks.map(({ due, ...t }) => ({
+          ...(memberName === "joonh1004" || sampleView ? sampleTasks : []).map(({ due, ...t }) => ({
             ...createRecord(
               {
                 type: "task",
@@ -53,7 +55,7 @@ export default function Workspace({ sampleTasks, sampleEvents, problemSave }) {
             done: t.done,
             isSample: true,
           })),
-          ...sampleEvents.map((e) => ({
+          ...(memberName === "joonh1004" || sampleView ? sampleEvents : []).map((e) => ({
             ...createRecord({ type: "event", ...e }, e.id, timestamp),
             isSample: true,
           })),
@@ -302,7 +304,7 @@ export default function Workspace({ sampleTasks, sampleEvents, problemSave }) {
           j<span>·</span>
         </a>
         <div className="workspace-name">
-          joonh<span>WORKSPACE</span>
+          {memberName}<span>WORKSPACE</span>
         </div>
         <nav aria-label="주 메뉴">
           <button
@@ -362,7 +364,7 @@ export default function Workspace({ sampleTasks, sampleEvents, problemSave }) {
           >
             명언
           </button>
-          <button
+          {memberName === "joonh1004" && <button
             className={view === "dashboard" ? "nav-current" : "nav-item"}
             aria-current={view === "dashboard" ? "page" : undefined}
             disabled={!!problemSave.pending}
@@ -373,12 +375,13 @@ export default function Workspace({ sampleTasks, sampleEvents, problemSave }) {
             }}
           >
             작업 대시보드
-          </button>
+          </button>}
+          <AccountButton className="nav-item" />
         </nav>
         <div className="sidebar-bottom">
-          <div className="avatar">J</div>
+          <div className="avatar">{memberName[0]?.toUpperCase()}</div>
           <span>
-            joonh<small>Personal space</small>
+            {memberName}<small>Personal space</small>
           </span>
         </div>
       </aside>

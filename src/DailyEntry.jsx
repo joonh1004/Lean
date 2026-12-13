@@ -1,3 +1,4 @@
+import { AccountButton } from "./Login.jsx";
 import React, { useState, useRef, useEffect, useLayoutEffect } from "react";
 import { dateKey } from "./calendar";
 import {
@@ -188,6 +189,7 @@ function QuoteGate({
     <div className="quote-stage">
       <section className="quote-panel" aria-label="오늘의 문구">
         <div className="quote-meta">
+          <AccountButton className="lean-account" />
           <time dateTime={day}>{day.replaceAll("-", ". ")}</time>
           {sample && <span className="sample">샘플</span>}
         </div>

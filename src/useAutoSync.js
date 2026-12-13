@@ -13,6 +13,7 @@ import {
   encodeSnapshot,
   syncStatus,
 } from "./syncProtocol.js";
+import { loginStorage } from "./Login.jsx";
 import { defaultState } from "./quotes.js";
 
 // A new browser gets a random sample quote even before its first login.
@@ -39,6 +40,7 @@ export function useAutoSync({
 }) {
   const [state, status] = useState("");
   const owner = user?.id;
+  const [opened, setOpened] = useState(null);
 
   useEffect(() => {
     if (!config) return;
@@ -49,7 +51,9 @@ export function useAutoSync({
         if (closed) return;
         client.current ||= createClient(config.url, config.key, {
           auth: {
+            storageKey: "sb-" + new URL(config.url).hostname.split(".")[0] + "-auth-token",
             persistSession: true,
+            storage: loginStorage,
             detectSessionInUrl: false,
             autoRefreshToken: true,
           },
@@ -59,6 +63,15 @@ export function useAutoSync({
           (event, session) => {
             if (closed) return;
             if (event !== "TOKEN_REFRESHED") setComparison(null);
+            if (event === "SIGNED_OUT") {
+              setUser(null);
+              return;
+            }
+            // A sign-in broadcast from a different tab is not proof of a local session.
+            if (session) {
+              const stored = loginStorage.getItem("sb-" + new URL(config.url).hostname.split(".")[0] + "-auth-token");
+              if (!stored || JSON.parse(stored).user?.id !== session.user.id) return;
+            }
             setUser(session?.user ?? null);
           },
         ).data.subscription;
@@ -72,6 +85,7 @@ export function useAutoSync({
 
   useEffect(() => {
     if (!owner) {
+      setOpened(null);
       status("");
       return;
     }
@@ -185,6 +199,8 @@ export function useAutoSync({
           remember(owner, registry().id, revision, hash);
           if (readBase(owner)?.payload !== hash) throw Error();
         });
+        if (stopped) return;
+        setOpened(owner);
         last = stamp;
         checking = Date.now() + 15000;
         status("동기화 완료");
@@ -217,5 +233,5 @@ export function useAutoSync({
       document.removeEventListener("visibilitychange", resume);
     };
   }, [owner, client, dialog, working, problemSave.failedDraft]);
-  return state;
+  return {auto:state, ready:!!owner && opened === owner};
 }
