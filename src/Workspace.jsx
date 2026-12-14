@@ -21,8 +21,8 @@ import RelationChoices from "./RelationChoices";
 import { linkResource, unlinkResource } from "./repository";
 import { useEditorSession } from "./useEditorSession.js";
 import "./editor.css";
-export default function Workspace({ sampleTasks, sampleEvents, problemSave }) {
-  const sampleView =
+export default function Workspace({ isAdmin, sampleTasks, sampleEvents, problemSave }) {
+  const sampleView = isAdmin &&
     new URLSearchParams(location.search).get("view") === "calendar-sample";
   const [view, setView] = useState(sampleView ? "calendar" : "today"),
     [mode, setMode] = useState("할 일");
@@ -40,7 +40,7 @@ export default function Workspace({ sampleTasks, sampleEvents, problemSave }) {
       const seed = {
         version: 1,
         records: [
-          ...(memberName === "joonh1004" || sampleView ? sampleTasks : []).map(({ due, ...t }) => ({
+          ...(isAdmin ? sampleTasks : []).map(({ due, ...t }) => ({
             ...createRecord(
               {
                 type: "task",
@@ -55,7 +55,7 @@ export default function Workspace({ sampleTasks, sampleEvents, problemSave }) {
             done: t.done,
             isSample: true,
           })),
-          ...(memberName === "joonh1004" || sampleView ? sampleEvents : []).map((e) => ({
+          ...(isAdmin ? sampleEvents : []).map((e) => ({
             ...createRecord({ type: "event", ...e }, e.id, timestamp),
             isSample: true,
           })),
@@ -242,7 +242,7 @@ export default function Workspace({ sampleTasks, sampleEvents, problemSave }) {
         >
           수정
         </button>
-        {context === "detail" && (
+        {isAdmin && context === "detail" && (
           <div className="record-relations">
             <button
               aria-label={`자료 연결 ${item.title}`}
@@ -339,47 +339,48 @@ export default function Workspace({ sampleTasks, sampleEvents, problemSave }) {
           >
             캘린더
           </button>
-          <button
-            className={view === "repository" ? "nav-current" : "nav-item"}
-            aria-current={view === "repository" ? "page" : undefined}
-            disabled={!!problemSave.pending}
-            onClick={() => {
-              if (problemSave.isPending()) return;
-              setResourceSelection(null);
-              setDetail(false);
-              setView("repository");
-            }}
-          >
-            저장소
-          </button>
-          <button
-            className={view === "quotes" ? "nav-current" : "nav-item"}
-            aria-current={view === "quotes" ? "page" : undefined}
-            disabled={!!problemSave.pending}
-            onClick={() => {
-              if (problemSave.isPending()) return;
-              setDetail(false);
-              setView("quotes");
-            }}
-          >
-            명언
-          </button>
-          {memberName === "joonh1004" && <button
-            className={view === "dashboard" ? "nav-current" : "nav-item"}
-            aria-current={view === "dashboard" ? "page" : undefined}
-            disabled={!!problemSave.pending}
-            onClick={() => {
-              if (problemSave.isPending()) return;
-              setDetail(false);
-              setView("dashboard");
-            }}
-          >
-            작업 대시보드
-          </button>}
-          <AccountButton className="nav-item" />
+          {isAdmin && <>
+            <button
+              className={view === "repository" ? "nav-current" : "nav-item"}
+              aria-current={view === "repository" ? "page" : undefined}
+              disabled={!!problemSave.pending}
+              onClick={() => {
+                if (problemSave.isPending()) return;
+                setResourceSelection(null);
+                setDetail(false);
+                setView("repository");
+              }}
+            >
+              저장소
+            </button>
+            <button
+              className={view === "quotes" ? "nav-current" : "nav-item"}
+              aria-current={view === "quotes" ? "page" : undefined}
+              disabled={!!problemSave.pending}
+              onClick={() => {
+                if (problemSave.isPending()) return;
+                setDetail(false);
+                setView("quotes");
+              }}
+            >
+              명언
+            </button>
+            <button
+              className={view === "dashboard" ? "nav-current" : "nav-item"}
+              aria-current={view === "dashboard" ? "page" : undefined}
+              disabled={!!problemSave.pending}
+              onClick={() => {
+                if (problemSave.isPending()) return;
+                setDetail(false);
+                setView("dashboard");
+              }}
+            >
+              작업 대시보드
+            </button>
+          </>}
         </nav>
         <div className="sidebar-bottom">
-          <div className="avatar">{memberName[0]?.toUpperCase()}</div>
+          <AccountButton className="avatar" />
           <span>
             {memberName}<small>Personal space</small>
           </span>
@@ -396,9 +397,9 @@ export default function Workspace({ sampleTasks, sampleEvents, problemSave }) {
         )}
         {view === "study" ? (
           <StudySchedule />
-        ) : view === "quotes" ? (
+        ) : isAdmin && view === "quotes" ? (
           <QuoteLibrary />
-        ) : view === "dashboard" ? (
+        ) : isAdmin && view === "dashboard" ? (
           <WorkspaceDashboard />
         ) : view === "today" ? (
           <section className="today-view" aria-labelledby="today-heading">
@@ -446,7 +447,7 @@ export default function Workspace({ sampleTasks, sampleEvents, problemSave }) {
               ))}
             </div>
           </section>
-        ) : view === "repository" ? (
+        ) : isAdmin && view === "repository" ? (
           data.store ? (
             <Repository
               store={data.store}
@@ -578,7 +579,7 @@ export default function Workspace({ sampleTasks, sampleEvents, problemSave }) {
                 : setDetail(false)
           }
         >
-          {picker ? (
+          {isAdmin && picker ? (
             <section
               className="record-editor repo-modal"
               role="dialog"

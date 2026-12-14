@@ -1,444 +1,1052 @@
-import React, { useEffect, useState, useRef } from "react";
+import React, { useState, useRef, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { dateKey } from "./calendar";
+import { workspaceStorage as store, localWrite } from "./workspaceStorage.js";
+import { catalogKey, splitLesson } from "./studyCatalog.js";
+import {
+  basic,
+  bookFrom,
+  weekView,
+  applyWeek,
+  weekdayCols,
+  shift,
+  monday,
+  days,
+  key,
+  palette,
+  tone,
+  paint,
+  rangeError,
+} from "./studyBook.js";
 import "./study.css";
-import { workspaceStorage, localWrite } from "./workspaceStorage.js";
-
-// 정규 시간표. 두 교시 사이의 빈 시간은 휴식 또는 식사로 표시합니다.
-const periods = [
-  ["08:00", "08:50"],
-  ["09:00", "10:15"],
-  ["10:30", "12:00"],
-  ["13:10", "14:30"],
-  ["14:45", "16:15"],
-  ["16:30", "18:00"],
-  ["19:10", "20:40"],
-  ["20:55", "21:50"],
-  ["22:05", "22:55"],
-];
-const teachers = {
-  국어: ["김승리", "범작가"],
-  수학: ["현우진"],
-  영어: ["이명학"],
-  한국사: ["이다지"],
-  사회: ["이다지"],
-  과학: ["정석준"],
-};
-const subjects = Object.keys(teachers);
-const days = [..."월화수목금토일"];
-const storageKey = "lean.study.v1";
-const cell = (date, i) => date + "." + i;
-const short = (date) => date.slice(5).replace("-", "/");
-const pause = (i) => (i === 2 ? "점심" : i === 5 ? "저녁" : "휴식");
-function shift(day, n) {
-  const d = new Date(day + "T12:00:00");
-  d.setDate(d.getDate() + n);
-  return dateKey(d);
+const uuid = () => crypto.randomUUID();
+const short = (d) => d.slice(5).replace("-", "/");
+const steps = ["시간과 행", "요일과 열", "과목·선생님", "수업 배치", "적용"];
+function read() {
+  try {
+    const original = store.getItem("lean.study.v1"),
+      raw = store.getItem(catalogKey),
+      plan = JSON.parse(original ?? "{}");
+    if (
+      !plan ||
+      typeof plan !== "object" ||
+      Array.isArray(plan) ||
+      Object.values(plan).some((v) => typeof v !== "string")
+    )
+      throw Error();
+    return { original, raw, plan, book: bookFrom(raw, plan) };
+  } catch {
+    return null;
+  }
 }
-function readPlan() {
-  const value = JSON.parse(workspaceStorage.getItem(storageKey) ?? "{}");
-  if (
-    !value ||
-    Array.isArray(value) ||
-    typeof value !== "object" ||
-    Object.values(value).some((v) => typeof v !== "string")
-  )
-    throw Error();
-  return value;
-}
-function tone(name) {
-  if (subjects.includes(name)) return subjects.indexOf(name) % 6;
-  return [...name].reduce((n, c) => ((n * 31) % 997) + c.charCodeAt(0), 0) % 6;
-}
-export default function StudySchedule({ onOpen }) {
-  const [now, setNow] = useState(() => new Date());
-  const [offset, move] = useState(0);
-  const [plan, setPlan] = useState(() => {
-    try {
-      return readPlan();
-    } catch {
-      return null;
-    }
-  });
-  const [edit, setEdit] = useState(null);
-  const [message, notify] = useState("");
-  const dialog = useRef(null);
-  const grid = useRef(null);
+function Modal({ title, close, children, wide = false }) {
+  const ref = useRef(null);
   useEffect(() => {
-    const box = grid.current;
-    if (!box) return;
-    const todayCell = box.querySelector(".st-today");
-    box.scrollLeft = todayCell ? todayCell.offsetLeft - box.clientWidth / 2 : 0;
-  }, [offset, now.toDateString()]);
-  useEffect(() => {
-    const tick = () => setNow(new Date());
-    const timer = setInterval(tick, 10000);
-    function refresh() {
-      try {
-        setPlan(readPlan());
-      } catch {
-        setPlan(null);
-      }
-    }
-    window.addEventListener("storage", refresh);
-    window.addEventListener("focus", tick);
-    return () => {
-      clearInterval(timer);
-      window.removeEventListener("storage", refresh);
-      window.removeEventListener("focus", tick);
-    };
+    const d = ref.current;
+    d.showModal();
+    return () => d.close();
   }, []);
-  useEffect(() => {
-    if (edit) dialog.current.showModal();
-  }, [edit]);
-  if (!plan)
-    return (
-      <p role="alert">
-        시간표를 읽지 못했어요. 브라우저 저장 설정을 확인해 주세요.
+  return (
+    <dialog
+      className={wide ? "st-wide" : ""}
+      ref={ref}
+      aria-label={title}
+      onCancel={(e) => {
+        e.preventDefault();
+        close();
+      }}
+    >
+      <div className="st-bar">
+        <h2>{title}</h2>
+        <button className="st-x" aria-label="닫기" onClick={close}>
+          ×
+        </button>
+      </div>
+      {children}
+    </dialog>
+  );
+}
+function Actions({ close, save, label = "저장", remove, disabled }) {
+  return (
+    <div className="st-bar st-actions">
+      {remove && (
+        <button className="st-del" onClick={remove}>
+          삭제
+        </button>
+      )}
+      <button style={{ marginLeft: "auto" }} onClick={close}>
+        취소
+      </button>
+      <button className="st-save" disabled={disabled} onClick={save}>
+        {label}
+      </button>
+    </div>
+  );
+}
+function Subjects({ subjects, done, close, initial }) {
+  const [original, select] = useState(initial || ""),
+    found = subjects.find((v) => v[0] === original);
+  const [name, set] = useState(original),
+    [list, teachers] = useState(found?.[1].join(", ") || ""),
+    [color, pick] = useState(found?.[2] ?? null);
+  function choose(s, a = [], c = null) {
+    select(s);
+    set(s);
+    teachers(a.join(", "));
+    pick(c);
+  }
+  const s = name.trim(),
+    a = [
+      ...new Set(
+        list
+          .split(/[,，]/)
+          .map((v) => v.trim())
+          .filter(Boolean),
+      ),
+    ];
+  const error = /[()]/.test(name + list)
+    ? "괄호는 사용할 수 없어요."
+    : subjects.some((v) => v[0] === s && s !== original)
+      ? "이미 있는 과목이에요."
+      : "";
+  const rows = subjects.filter((v) => v[0] !== original);
+  const selected = color ?? tone(s);
+  return (
+    <Modal title="과목 관리" close={close}>
+      <div className="st-chips">
+        {subjects.map((v) => (
+          <button
+            key={v[0]}
+            style={paint(v[0], subjects)}
+            aria-pressed={v[0] === original}
+            onClick={() => choose(...v)}
+          >
+            {v[0]}
+          </button>
+        ))}
+        <button onClick={() => choose("")}>＋ 새 과목</button>
+      </div>
+      <label>
+        과목 이름
+        <input
+          maxLength={40}
+          value={name}
+          onChange={(e) => {
+            set(e.target.value);
+            if (!original) pick(null);
+          }}
+        />
+      </label>
+      <label>과목 색상</label>
+      <div className="st-swatches">
+        {palette.map(([label, , , dot], i) => (
+          <button
+            key={label}
+            title={label}
+            aria-label={label + " 색상"}
+            aria-pressed={i === selected}
+            style={{ background: "#" + dot }}
+            onClick={() => pick(i)}
+          />
+        ))}
+      </div>
+      <label>
+        선생님 (선택)
+        <input
+          value={list}
+          placeholder="여러 명은 쉼표로 구분"
+          onChange={(e) => teachers(e.target.value)}
+        />
+      </label>
+      {error && <p role="alert">{error}</p>}
+      <Actions
+        close={close}
+        label="목록 저장"
+        disabled={!s || !!error}
+        remove={found ? () => done(rows) : null}
+        save={() => {
+          const next = [s, a, selected];
+          done(
+            found
+              ? subjects.map((v) => (v === found ? next : v))
+              : [...subjects, next],
+            s,
+            original,
+          );
+        }}
+      />
+    </Modal>
+  );
+}
+function Lesson({ cell, subjects, save, close, manage }) {
+  const [s, t] = splitLesson(cell.value),
+    [subject, set] = useState(s),
+    [teacher, pick] = useState(t);
+  const options = subjects.find((v) => v[0] === subject)?.[1] || [];
+  return (
+    <Modal title={cell.c.name + " · " + cell.r.name} close={close}>
+      <p>
+        {cell.r.start} – {cell.r.end}
       </p>
-    );
-  const today = dateKey(now);
-  const monday = shift(today, -((now.getDay() + 6) % 7) + 7 * offset);
-  const week = days.map((_, i) => shift(monday, i));
-  const clock = now.toTimeString().slice(0, 5);
-  const current = periods.findIndex(([a, b]) => a <= clock && clock < b);
-  const next = periods.findIndex(([a]) => a > clock);
-  function label(i) {
-    return i + 1 + "교시 · " + (plan[cell(today, i)] || "미정");
-  }
-  const status =
-    current >= 0
-      ? label(current)
-      : next === 0
-        ? "학습 시작 전"
-        : next < 0
-          ? "오늘 학습 종료"
-          : pause(next - 1) + " 시간";
-  async function save(update) {
-    try {
-      await localWrite(() => {
-        const fresh = readPlan();
-        const result = update(fresh);
-        workspaceStorage.setItem(storageKey, JSON.stringify(fresh));
-        setPlan(fresh);
-        notify(result);
-        dialog.current?.close();
-      });
-    } catch {
-      notify("저장하지 못했어요. 브라우저 저장 공간과 권한을 확인해 주세요.");
-    }
-  }
-  function dragProps(id, name) {
-    const type = "application/x-lean-cell";
-
-    return {
-      draggable: !!name,
-      style: { cursor: name ? "grab" : "pointer" },
-
-      onDragStart(e) {
-        e.dataTransfer.setData(type, id);
-        e.dataTransfer.effectAllowed = "copyMove";
-      },
-
-      onDragOver(e) {
-        if (!e.dataTransfer.types.includes(type)) return;
-        e.preventDefault();
-
-        e.dataTransfer.dropEffect = name
-          ? "none"
-          : e.ctrlKey ? "copy" : "move";
-      },
-
-      onDrop(e) {
-        e.preventDefault();
-
-        const from = e.dataTransfer.getData(type);
-
-        if (!from || from === id || name || !plan[from])
-          return;
-
-        const copy = e.ctrlKey;
-
-        save((data) => {
-          if (data[from] !== plan[from] || data[id]) {
-            return "시간표가 변경됐어요. 다시 시도해 주세요.";
-          }
-
-          data[id] = data[from];
-
-          if (!copy) delete data[from];
-
-          return "";
-        });
-      },
+      <div className="st-chips">
+        {(s && !subjects.some((v) => v[0] === s)
+          ? [...subjects, [s, []]]
+          : subjects
+        ).map(([name, a]) => (
+          <button
+            key={name}
+            aria-pressed={name === subject}
+            style={paint(name, subjects)}
+            onClick={() => {
+              set(name);
+              pick(a.length === 1 ? a[0] : "");
+            }}
+          >
+            {name}
+          </button>
+        ))}
+        <button onClick={manage}>＋ 과목 추가</button>
+      </div>
+      {subject && (
+        <>
+          <label>선생님 (선택)</label>
+          <div className="st-chips">
+            {[...new Set(["", ...options, teacher])].map((v) => (
+              <button
+                key={v}
+                aria-pressed={teacher === v}
+                onClick={() => pick(v)}
+              >
+                {v || "지정 안 함"}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      <Actions
+        close={close}
+        disabled={!subject}
+        remove={cell.value ? () => save("") : null}
+        save={() => save(subject + (teacher ? " (" + teacher + ")" : ""))}
+      />
+    </Modal>
+  );
+}
+function Table({
+  t,
+  subjects,
+  items,
+  week,
+  today,
+  open,
+  transfer,
+  focus,
+  clock,
+}) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const el = ref.current,
+      th = el.querySelector(".st-today");
+    el.scrollLeft = th ? th.offsetLeft - el.clientWidth / 2 : 0;
+  }, [week, today]);
+  return (
+    <div className="st-scroll" ref={ref}>
+      <table style={{ minWidth: 105 + 94 * t.cols.length }}>
+        <thead>
+          <tr>
+            <th>시간</th>
+            {t.cols.map((c) => {
+              const d = week && c.day >= 0 ? shift(week, c.day) : null;
+              return (
+                <th key={c.id} className={d && d === today ? "st-today" : ""}>
+                  <button disabled={!focus} onClick={() => focus(c, "cols")}>
+                    {c.name} {d && <small>{short(d)}</small>}
+                  </button>
+                </th>
+              );
+            })}
+          </tr>
+        </thead>
+        <tbody>
+          {t.rows.map((r) =>
+            r.rest ? (
+              <tr key={r.id}>
+                <td colSpan={t.cols.length + 1} className="st-meal">
+                  <button disabled={!focus} onClick={() => focus(r, "rows")}>
+                    {r.name}　{r.start} – {r.end}
+                  </button>
+                </td>
+              </tr>
+            ) : (
+              <tr key={r.id}>
+                <th>
+                  <button disabled={!focus} onClick={() => focus(r, "rows")}>
+                    {r.name}
+                    <small>
+                      {r.start} – {r.end}
+                    </small>
+                  </button>
+                </th>
+                {t.cols.map((c) => {
+                  const k = key(r, c),
+                    cell = items?.[k] ?? {
+                      id: k,
+                      value: t.cells[k] || "",
+                      r,
+                      c,
+                    },
+                    active = today && cell.date === today;
+                  const [s, a] = splitLesson(cell.value);
+                  return (
+                    <td className={active ? "st-col" : ""} key={c.id}>
+                      <button
+                        disabled={!open}
+                        aria-label={
+                          c.name + " " + r.name + " " + (cell.value || "빈칸")
+                        }
+                        aria-current={
+                          active && r.start <= clock && clock < r.end
+                            ? "time"
+                            : undefined
+                        }
+                        style={s ? paint(s, subjects) : undefined}
+                        draggable={!!transfer && !!s}
+                        onDragStart={(e) =>
+                          e.dataTransfer.setData(
+                            "application/x-lean-cell",
+                            cell.id,
+                          )
+                        }
+                        onDragOver={(e) => {
+                          if (transfer && !s) e.preventDefault();
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          if (transfer && !s) transfer(e, cell.id);
+                        }}
+                        onClick={() => open(cell)}
+                      >
+                        {s || "＋"}
+                        {a && <small>({a})</small>}
+                      </button>
+                    </td>
+                  );
+                })}
+              </tr>
+            ),
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+function reorder(arr, i, j) {
+  const a = arr.slice(),
+    [v] = a.splice(i, 1);
+  a.splice(j, 0, v);
+  return a;
+}
+function Field({ row, entry, t, done, close }) {
+  const [v, set] = useState(entry),
+    list = row ? t.rows : t.cols,
+    old = list.find((x) => x.id === v.id);
+  const update = (k, x) => set({ ...v, [k]: x });
+  const next = old ? list.map((x) => (x === old ? v : x)) : [...list, v];
+  const error = row ? rangeError([v, ...list.filter((x) => x !== old)]) : "";
+  return (
+    <Modal
+      title={(row ? "시간 행" : "열") + (old ? " 수정" : " 추가")}
+      close={close}
+    >
+      {row && (
+        <div className="st-chips">
+          {["수업", "휴식"].map((s, i) => (
+            <button
+              key={s}
+              aria-pressed={v.rest === !!i}
+              onClick={() => update("rest", !!i)}
+            >
+              {s}
+            </button>
+          ))}
+        </div>
+      )}
+      <label>
+        {row ? "행" : "열"} 이름
+        <input
+          value={v.name}
+          maxLength={36}
+          onChange={(e) => update("name", e.target.value)}
+        />
+      </label>
+      {row ? (
+        <div className="st-times">
+          {["start", "end"].map((k, i) => (
+            <label key={k}>
+              {i ? "종료" : "시작"} 시간
+              <input
+                type="time"
+                value={v[k]}
+                onChange={(e) => update(k, e.target.value)}
+              />
+            </label>
+          ))}
+        </div>
+      ) : (
+        <label>
+          요일 연결
+          <select
+            value={v.day}
+            onChange={(e) => update("day", +e.target.value)}
+          >
+            <option value={-1}>연결 안 함</option>
+            {days.map((s, i) => (
+              <option key={s} value={i}>
+                {s}요일
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {error && <p role="alert">{error}</p>}
+      <Actions
+        close={close}
+        disabled={!!error || !v.name.trim()}
+        remove={
+          old && list.length > 1
+            ? () => done(list.filter((x) => x !== old))
+            : null
+        }
+        save={() => done(next)}
+      />
+    </Modal>
+  );
+}
+function Studio({ start, week, plan, book, save, close, error }) {
+  const [t, set] = useState(start),
+    [step, go] = useState(0),
+    [date, choose] = useState(week),
+    [repeat, toggle] = useState(true);
+  const [subjects, update] = useState(book.subjects),
+    [field, edit] = useState(null),
+    [cell, pick] = useState(null),
+    [manage, show] = useState(null);
+  const row = step === 0,
+    k = row ? "rows" : "cols",
+    arr = t[k];
+  const preview =
+    step === 4 && date
+      ? weekView(applyWeek(book, t, monday(date), repeat), plan, monday(date))
+      : null;
+  const canApply = t.rows.some((r) => !r.rest) && t.name.trim() && date;
+  const [dirty, mark] = useState(false);
+  useEffect(() => {
+    const handler = (e) => {
+      e.preventDefault();
+      e.returnValue = "";
     };
+    if (dirty) window.addEventListener("beforeunload", handler);
+    return () => window.removeEventListener("beforeunload", handler);
+  }, [dirty]);
+  function change(v) {
+    mark(true);
+    set({ ...t, ...v });
   }
-  const banner = (
+  function exit() {
+    if (!dirty || window.confirm("저장하지 않은 변경사항을 닫을까요?")) close();
+  }
+  function place(id, v, from) {
+    const cells = { ...t.cells };
+    if (from) delete cells[from];
+    if (v) cells[id] = v;
+    else delete cells[id];
+    change({ cells });
+    pick(null);
+  }
+  function finish() {
+    const cells = {};
+    for (const r of t.rows)
+      for (const c of t.cols) {
+        const id = key(r, c);
+        if (!r.rest && t.cells[id]) cells[id] = t.cells[id];
+      }
+    const template = { ...t, cells, name: t.name.trim() };
+    save(
+      applyWeek({ ...book, subjects }, template, monday(date), repeat),
+      monday(date),
+    );
+  }
+  function add(rest) {
+    if (!row) return edit({ id: uuid(), day: -1, name: "" });
+    const max = t.rows.reduce((a, r) => (r.end > a ? r.end : a), "00:00");
+    const [h, m] = max.split(":").map(Number),
+      end = Math.min(1439, h * 60 + m + (rest ? 10 : 50));
+    edit({
+      id: uuid(),
+      name: rest ? "휴식" : t.rows.filter((r) => !r.rest).length + 1 + "교시",
+      rest,
+      start: max,
+      end:
+        String(Math.floor(end / 60)).padStart(2, "0") +
+        ":" +
+        String(end % 60).padStart(2, "0"),
+    });
+  }
+  return createPortal(
+    <div
+      className="study st-studio"
+      role="dialog"
+      aria-label="템플릿 편집"
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && !field && !cell && manage === null) exit();
+      }}
+    >
+      <div className="st-top">
+        <button onClick={exit}>‹ 시간표</button>
+        <strong>{t.name}</strong>
+        <button onClick={exit}>나가기</button>
+      </div>
+      <div className="st-steps">
+        {steps.map((s, i) => (
+          <button
+            key={s}
+            aria-current={i === step ? "step" : undefined}
+            onClick={() => go(i)}
+          >
+            <b>{i + 1}</b>
+            {s}
+          </button>
+        ))}
+      </div>
+      <div className="st-layout">
+        <div className="st-panel">
+          <h2>{["시간대", "열 구성", "내 과목", "과목", "적용 범위"][step]}</h2>
+          {step < 2 ? (
+            <>
+              {!row && (
+                <div className="st-chips">
+                  {[5, 7].map((n) => (
+                    <button
+                      key={n}
+                      onClick={() => change({ cols: weekdayCols(n) })}
+                    >
+                      {n === 5 ? "평일" : "일주일"}
+                    </button>
+                  ))}
+                  <button onClick={() => add(false)}>직접 구성</button>
+                </div>
+              )}
+              {arr.map((v, i) => (
+                <div
+                  key={v.id}
+                  className="st-line"
+                  draggable
+                  onDragStart={(e) =>
+                    e.dataTransfer.setData(
+                      "application/x-lean-order",
+                      String(i),
+                    )
+                  }
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    const from = e.dataTransfer.getData(
+                      "application/x-lean-order",
+                    );
+                    if (from !== "") change({ [k]: reorder(arr, +from, i) });
+                  }}
+                >
+                  <button onClick={() => edit(v)}>
+                    {v.name}
+                    <small>
+                      {row
+                        ? v.start + " – " + v.end
+                        : v.day >= 0
+                          ? days[v.day] + "요일"
+                          : ""}
+                    </small>
+                  </button>
+                  {[-1, 1].map((d) => (
+                    <button
+                      key={d}
+                      aria-label={v.name + (d < 0 ? " 위로" : " 아래로")}
+                      disabled={!arr[i + d]}
+                      onClick={() => change({ [k]: reorder(arr, i, i + d) })}
+                    >
+                      {d < 0 ? "↑" : "↓"}
+                    </button>
+                  ))}
+                </div>
+              ))}
+              <div className="st-add">
+                <button onClick={() => add(false)}>
+                  ＋ {row ? "시간 행" : "열 추가"}
+                </button>
+                {row && <button onClick={() => add(true)}>＋ 휴식 행</button>}
+              </div>
+            </>
+          ) : step < 4 ? (
+            <>
+              {subjects.map(([s, a]) => (
+                <div className="st-line" key={s}>
+                  <button
+                    draggable={step === 3}
+                    onDragStart={(e) =>
+                      e.dataTransfer.setData("application/x-lean-subject", s)
+                    }
+                    onClick={() => show(s)}
+                  >
+                    <i
+                      style={{
+                        background:
+                          "#" + palette[subjects.find((x) => x[0] === s)[2]][3],
+                      }}
+                    />
+                    {s}
+                    <small>{a.join(", ")}</small>
+                  </button>
+                </div>
+              ))}
+              <div className="st-add">
+                <button onClick={() => show("")}>＋ 과목 추가</button>
+              </div>
+            </>
+          ) : (
+            <>
+              <label>
+                템플릿 이름
+                <input
+                  value={t.name}
+                  maxLength={40}
+                  onChange={(e) => change({ name: e.target.value })}
+                />
+              </label>
+              <label>
+                시작하는 주
+                <input
+                  type="date"
+                  min="1000-01-01"
+                  max="9998-12-31"
+                  value={date}
+                  onChange={(e) =>
+                    choose(e.target.value ? monday(e.target.value) : "")
+                  }
+                />
+              </label>
+              {["매주 반복", "선택한 주만 적용"].map((s, i) => (
+                <label key={s}>
+                  <input
+                    type="radio"
+                    checked={repeat === !i}
+                    onChange={() => toggle(!i)}
+                  />{" "}
+                  {s}
+                </label>
+              ))}
+              <p className="st-note">기존 일정 유지 · 빈칸에만 적용</p>
+              {!t.rows.some((r) => !r.rest) && (
+                <p role="alert">수업 행을 추가해 주세요.</p>
+              )}
+            </>
+          )}
+        </div>
+        <div className="st-panel">
+          <h2>
+            시간표 미리보기
+            <small>
+              {t.rows.length}행 × {t.cols.length}열
+            </small>
+          </h2>
+          <Table
+            t={t}
+            subjects={subjects}
+            items={preview?.items}
+            focus={(v, type) => {
+              go(type === "rows" ? 0 : 1);
+              edit(v);
+            }}
+            open={
+              preview
+                ? undefined
+                : (v) => {
+                    go(3);
+                    pick(v);
+                  }
+            }
+            transfer={
+              preview
+                ? undefined
+                : (e, id) => {
+                    const from = e.dataTransfer.getData(
+                        "application/x-lean-cell",
+                      ),
+                      s = e.dataTransfer.getData("application/x-lean-subject");
+                    if (from && t.cells[from])
+                      place(id, t.cells[from], e.ctrlKey ? null : from);
+                    else if (s && subjects.some((v) => v[0] === s)) {
+                      const r = t.rows.find((v) => v.id === id.split(":")[0]),
+                        c = t.cols.find((v) => v.id === id.split(":")[1]);
+                      pick({ id, r, c, value: s });
+                    }
+                  }
+            }
+          />
+        </div>
+      </div>
+      <div className="st-foot">
+        <button onClick={() => (step ? go(step - 1) : exit())}>‹ 이전</button>
+        {error && <p role="alert">{error}</p>}
+        <button
+          className="st-save"
+          disabled={step === 4 && !canApply}
+          onClick={() => (step === 4 ? finish() : go(step + 1))}
+        >
+          {step === 4
+            ? "저장하고 적용"
+            : step === 3
+              ? "미리보기"
+              : "다음 · " + steps[step + 1]}
+        </button>
+      </div>
+      {field && (
+        <Field
+          entry={field}
+          row={row}
+          t={t}
+          close={() => edit(null)}
+          done={(list) => {
+            change({ [k]: list });
+            edit(null);
+          }}
+        />
+      )}
+      {cell && (
+        <Lesson
+          cell={cell}
+          subjects={subjects}
+          close={() => pick(null)}
+          manage={() => show("")}
+          save={(v) => place(cell.id, v)}
+        />
+      )}
+      {manage !== null && (
+        <Subjects
+          initial={manage}
+          subjects={subjects}
+          close={() => show(null)}
+          done={(next, s, old) => {
+            update(next);
+            show(null);
+            mark(true);
+            if (old && s && old !== s) {
+              const cells = { ...t.cells };
+              for (const [id, value] of Object.entries(cells))
+                if (splitLesson(value)[0] === old)
+                  cells[id] = s + value.slice(old.length);
+              change({ cells });
+            }
+          }}
+        />
+      )}
+    </div>,
+    document.body,
+  );
+}
+function Start({ close, begin }) {
+  const [name, set] = useState(""),
+    [copy, choose] = useState(false);
+  return (
+    <Modal title="템플릿 만들기" close={close} wide>
+      <label>
+        템플릿 이름
+        <input
+          maxLength={40}
+          placeholder="방과 후 학습"
+          value={name}
+          onChange={(e) => set(e.target.value)}
+        />
+      </label>
+      <div className="st-start">
+        {["빈 시간표", "현재 시간표 복사"].map((s, i) => (
+          <button
+            key={s}
+            aria-pressed={copy === !!i}
+            onClick={() => choose(!!i)}
+          >
+            <span>
+              {Array.from({ length: 12 }, (_, j) => (
+                <i
+                  key={j}
+                  style={{
+                    background:
+                      i && j % 3 ? "#" + palette[j % 6][1] : "#e7edf6",
+                  }}
+                />
+              ))}
+            </span>
+            {s}
+          </button>
+        ))}
+      </div>
+      <Actions
+        close={close}
+        label="만들기"
+        disabled={!name.trim()}
+        save={() => begin(name.trim(), copy)}
+      />
+    </Modal>
+  );
+}
+function Banner({ book, plan, today, clock, onOpen }) {
+  function dayItems(d) {
+    const { items } = weekView(book, plan, monday(d));
+    return Object.values(items)
+      .filter((a) => a.date === d)
+      .sort((a, b) => a.r.start.localeCompare(b.r.start));
+  }
+  const list = dayItems(today),
+    now = list.find((a) => a.r.start <= clock && a.r.end > clock),
+    next = list.find((a) => a.r.start > clock);
+  function label(a) {
+    return a.r.name + " · " + (a.value || "미정");
+  }
+  let upcoming = next,
+    day = today;
+  for (let i = 1; i <= 7 && !upcoming; i++) {
+    day = shift(today, i);
+    upcoming = dayItems(day)[0];
+  }
+  return (
     <div className="st-banner">
       <div>
         <small>지금　{clock}</small>
-        <strong>{status}</strong>
+        <strong>
+          {now
+            ? label(now)
+            : !list.length
+              ? "오늘 수업 없음"
+              : !next
+                ? "오늘 학습 종료"
+                : next === list[0]
+                  ? "학습 시작 전"
+                  : "휴식 시간"}
+        </strong>
       </div>
-      <div>
-        <small>{next < 0 ? "내일 08:00" : "다음　" + periods[next][0]}</small>
-        {next < 0
-          ? "1교시 · " + (plan[cell(shift(today, 1), 0)] || "미정")
-          : label(next)}
-      </div>
+      {upcoming && (
+        <div>
+          <small>
+            {next ? "다음" : short(day)}　{upcoming.r.start}
+          </small>
+          {label(upcoming)}
+        </div>
+      )}
       {onOpen ? (
         <button onClick={onOpen}>시간표 열기 →</button>
       ) : (
         <span>
           오늘 배정
-          <b>{periods.filter((_, i) => plan[cell(today, i)]).length} / 9</b>
+          <b>
+            {list.filter((v) => v.value).length} / {list.length}
+          </b>
         </span>
       )}
     </div>
   );
-  if (onOpen) return <div className="study">{banner}</div>;
-  function change(n) {
-    move(n);
-    notify("");
+}
+export default function StudySchedule({ onOpen }) {
+  const [now, tick] = useState(() => new Date()),
+    today = dateKey(now),
+    clock = now.toTimeString().slice(0, 5);
+  const [chosen, move] = useState(null),
+    week = chosen || monday(today);
+  const [data, refresh] = useState(read),
+    [error, warn] = useState(""),
+    [start, create] = useState(false),
+    [draft, edit] = useState(null),
+    [cell, pick] = useState(null),
+    [manage, show] = useState(false);
+  const busy = !!(start || draft || cell || manage);
+  useEffect(() => {
+    const timer = setInterval(() => tick(new Date()), 10000);
+    const reload = () => {
+      if (!busy) refresh(read());
+    };
+    window.addEventListener("storage", reload);
+    if (!busy) reload();
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("storage", reload);
+    };
+  }, [busy]);
+  if (!data) return <p role="alert">시간표를 읽지 못했어요.</p>;
+  const { book, plan } = data,
+    { t, items, extra } = weekView(book, plan, week),
+    subjects = book.subjects;
+  async function save(next, when) {
+    try {
+      await localWrite(() => {
+        const latest = read();
+        if (
+          !latest ||
+          latest.raw !== data.raw ||
+          latest.original !== data.original
+        )
+          throw Error("changed");
+        const raw = JSON.stringify(next);
+        bookFrom(raw);
+        store.setItem(catalogKey, raw);
+        refresh({ ...data, raw, book: next });
+      });
+      warn("");
+      if (when) {
+        move(when);
+        edit(null);
+      }
+      if (manage) show(false);
+      else pick(null);
+    } catch (e) {
+      if (!draft && (manage || cell)) {
+        show(false);
+        pick(null);
+      }
+      warn(
+        e.message === "changed"
+          ? "다른 창에서 변경됐어요. 다시 열어 주세요."
+          : "시간표를 저장하지 못했어요.",
+      );
+    }
   }
+  function change(changes) {
+    save({ ...book, changes: { ...book.changes, ...changes } });
+  }
+  function begin(name, copy) {
+    const cells = {};
+    if (copy)
+      for (const [slot, v] of Object.entries(items))
+        if (v.value) cells[slot] = v.value;
+    edit(
+      copy
+        ? { ...t, name, id: uuid(), cells }
+        : {
+            name,
+            id: uuid(),
+            cells,
+            cols: weekdayCols(5),
+            rows: [
+              {
+                name: "1교시",
+                id: uuid(),
+                start: "08:00",
+                end: "08:50",
+                rest: false,
+              },
+            ],
+          },
+    );
+    create(false);
+  }
+  const banner = <Banner {...{ book, plan, today, clock, onOpen }} />;
+  if (onOpen) return <div className="study">{banner}</div>;
+  const choices = [basic, ...book.templates];
   return (
     <section className="study">
       <div className="st-bar">
         <h1>시간표</h1>
+        <select
+          aria-label="템플릿 선택"
+          value={t.id}
+          onChange={(e) =>
+            edit(
+              e.target.value === "base"
+                ? { ...basic, id: uuid(), name: "기본 시간표 사본" }
+                : choices.find((v) => v.id === e.target.value),
+            )
+          }
+        >
+          {choices.map((v) => (
+            <option key={v.id} value={v.id}>
+              {v.id === t.id ? t.name : v.name}
+            </option>
+          ))}
+        </select>
+        <button onClick={() => show(true)}>과목 관리</button>
+        <button
+          onClick={() =>
+            edit(
+              t === basic ? { ...t, id: uuid(), name: "기본 시간표 사본" } : t,
+            )
+          }
+        >
+          템플릿 편집
+        </button>
+        <button className="st-save" onClick={() => create(true)}>
+          ＋ 템플릿 만들기
+        </button>
       </div>
       {banner}
       <div className="st-bar">
-        <button aria-label="이전 주" onClick={() => change(offset - 1)}>
+        <button aria-label="이전 주" onClick={() => move(shift(week, -7))}>
           ‹
         </button>
         <strong>
-          {monday.slice(0, 4)}. {short(monday)} – {short(week[6])}
+          {week.slice(0, 4)}. {short(week)} – {short(shift(week, 6))}
         </strong>
-        <button aria-label="다음 주" onClick={() => change(offset + 1)}>
+        <button aria-label="다음 주" onClick={() => move(shift(week, 7))}>
           ›
         </button>
-        <button onClick={() => change(0)}>이번 주</button>
-        <small role="status">{message}</small>
+        <button onClick={() => move(null)}>이번 주</button>
       </div>
-      <div className="st-scroll" ref={grid}>
-        <table aria-label="주간 공부 시간표">
-          <thead>
-            <tr>
-              <th>교시</th>
-              {week.map((day, d) => (
-                <th key={day} className={day === today ? "st-today" : ""}>
-                  {days[d]} <small>{short(day)}</small>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {periods.map(([start, end], i) => (
-              <React.Fragment key={start}>
-                <tr>
-                  <th scope="row">
-                    {i + 1}교시{i === 8 ? " · 자율" : ""}
-                    <small>
-                      {start}–{end}
-                    </small>
-                  </th>
-                  {week.map((day, d) => {
-                    const id = cell(day, i),
-                      name = plan[id] || "";
-                    return (
-                      <td key={day} className={day === today ? "st-col" : ""}>
-                        <button
-                          {...dragProps(id, name)}
-                          aria-current={
-                            day === today && current === i ? "time" : undefined
-                          }
-                          data-tone={name ? tone(name.split(" (")[0]) : undefined}
-                          aria-label={
-                            day +
-                            " " +
-                            days[d] +
-                            "요일 " +
-                            (i + 1) +
-                            "교시 " +
-                            (name || "빈칸")
-                          }
-                          onClick={() => {
-                            notify("");
-                            setEdit({
-                              id,
-                              name,
-                              title:
-                                short(day) +
-                                " (" +
-                                days[d] +
-                                ") · " +
-                                (i + 1) +
-                                "교시",
-                              start,
-                              end,
-                            });
-                          }}
-                        >
-                          {name ? (
-                            <>
-                              <div>{name.split(" (")[0]}</div>
-
-                              {name.includes(" (") && (
-                                <small
-                                  style={{
-                                    display: "block",
-                                    fontSize: "11px",
-                                    marginTop: "3px",
-                                  }}
-                                >
-                                  ({name.split(" (")[1]}
-                                </small>
-                              )}
-                            </>
-                          ) : (
-                            "+"
-                          )}
-                        </button>
-                      </td>
-                    );
-                  })}
-                </tr>
-                {(i === 2 || i === 5) && (
-                  <tr>
-                    <td className="st-meal" colSpan={8}>
-                      <span>
-                        {pause(i)}　{end} – {periods[i + 1][0]}
-                      </span>
-                    </td>
-                  </tr>
-                )}
-              </React.Fragment>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <dialog
-        ref={dialog}
-        aria-labelledby="st-title"
-        onClose={() => setEdit(null)}
-      >
-        {edit && (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const name = e.currentTarget.subject.value.trim();
-              if (name)
-                save((data) => {
-                  data[edit.id] = name;
-                  return "";
-                });
-            }}
-          >
-            <h2 id="st-title">{edit.title}</h2>
-            <p>
-              {edit.start} – {edit.end}
+      {error && <p role="alert">{error}</p>}
+      <Table
+        {...{ t, subjects, items, week, today, clock }}
+        open={pick}
+        transfer={(e, id) => {
+          const from = e.dataTransfer.getData("application/x-lean-cell"),
+            src = Object.values(items).find((v) => v.id === from);
+          if (from !== id && src?.value)
+            change({ [id]: src.value, ...(!e.ctrlKey && { [from]: "" }) });
+        }}
+      />
+      {!!extra.length && (
+        <details>
+          <summary>이전 시간표 기록 · {extra.length}</summary>
+          {extra.map((v) => (
+            <p key={v.id}>
+              {v.id.includes("/")
+                ? ""
+                : short(v.id.slice(0, 10)) +
+                  " · " +
+                  (+v.id.split(".")[1] + 1) +
+                  "교시　"}
+              {v.value}
             </p>
-            <input
-              type="hidden"
-              name="subject"
-              value={edit.selected || ""}
-            />
-
-            <div
-              className="st-chips"
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(3, 1fr)",
-                gap: "8px",
-              }}
-            >
-              {subjects.map((s) => (
-                <button
-                  type="button"
-                  key={s}
-                  style={{
-                    background:
-                      edit.subject === s ? "#365789" : "#f0f4fa",
-                    color:
-                      edit.subject === s ? "white" : "#243247",
-                  }}
-                  onClick={() => {
-                    setEdit({
-                      ...edit,
-                      subject: s,
-                      selected:
-                        teachers[s].length === 1
-                          ? `${s} (${teachers[s][0]})`
-                          : "",
-                    });
-                  }}
-                >
-                  {s}
-                </button>
-              ))}
-            </div>
-
-            {edit.subject === "국어" && (
-              <>
-                <p>선생님 선택</p>
-
-                <div className="st-chips">
-                  {teachers.국어.map((teacher) => (
-                    <button
-                      type="button"
-                      key={teacher}
-                      style={{
-                        background:
-                          edit.selected === `국어 (${teacher})`
-                            ? "#365789"
-                            : "#f0f4fa",
-                        color:
-                          edit.selected === `국어 (${teacher})`
-                            ? "white"
-                            : "#243247",
-                      }}
-                      onClick={() =>
-                        setEdit({
-                          ...edit,
-                          selected: `국어 (${teacher})`,
-                        })
-                      }
-                    >
-                      {teacher}
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
-
-            {edit.subject && edit.subject !== "국어" && (
-              <p>담당 선생님 · {teachers[edit.subject][0]}</p>
-            )}
-            {message && <p role="alert">{message}</p>}
-            <div className="st-bar">
-              {edit.name && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    save((data) => {
-                      delete data[edit.id];
-                      return "";
-                    })
-                  }
-                >
-                  비우기
-                </button>
-              )}
-              <button
-                style={{ marginLeft: "auto" }}
-                type="button"
-                onClick={() => dialog.current.close()}
-              >
-                취소
-              </button>
-              <button className="st-save">저장</button>
-            </div>
-          </form>
-        )}
-      </dialog>
+          ))}
+        </details>
+      )}
+      {start && <Start begin={begin} close={() => create(false)} />}
+      {draft && (
+        <Studio
+          start={draft}
+          {...{ book, plan, week, save, error }}
+          close={() => edit(null)}
+        />
+      )}
+      {cell && (
+        <Lesson
+          cell={cell}
+          subjects={subjects}
+          close={() => pick(null)}
+          manage={() => show(true)}
+          save={(value) => change({ [cell.id]: value })}
+        />
+      )}
+      {manage && (
+        <Subjects
+          subjects={subjects}
+          done={(subjects) => save({ ...book, subjects })}
+          close={() => show(false)}
+        />
+      )}
     </section>
   );
 }

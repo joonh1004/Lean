@@ -32,3 +32,23 @@
 .sync-panel input { width: 100%; padding: .4rem; font: inherit; }
 .sync-panel section { border-top: 1px solid #c9cfca; margin-top: .75rem; padding-top: .5rem; }
 .sync-panel [role=alert] { color: #8a2823; }
+
+.profile-trigger, .quote-meta .profile-trigger {
+  display:grid; place-items:center; flex:none; width:38px; height:38px;
+  background:#dcebea; border:1px solid #fff; border-radius:50%;
+  color:#25495c; font-size:16px; font-weight:700; padding:0;
+}
+.profile-trigger:hover, .quote-meta .profile-trigger:hover {
+  box-shadow:0 0 0 3px #b6cde4; background:#d3e4f4;
+}
+.logout-panel {
+  width:min(320px,calc(100% - 32px)); padding:16px; border:0;
+  border-radius:18px; background:white; box-shadow:0 18px 64px #14264138;
+}
+.logout-panel::backdrop {background:#14264166}
+.logout-panel button {display:block;margin-left:auto;}
+.logout-panel .logout-close {background:transparent;color:#50617a;font-size:24px;line-height:1;width:32px;height:32px;padding:0;border-radius:50%;}
+.logout-panel .logout-close:hover {background:#f0f4fb}
+.logout-panel .logout-action {margin-top:20px;padding:10px 16px;border-radius:10px;border:1px solid #f5d9dc;background:#fff5f5;color:#a1303a;font-weight:600;}
+.logout-panel .logout-action:hover {background:#ffe7e7}
+.logout-panel [role=alert] {font-size:14px;color:#a1303a}

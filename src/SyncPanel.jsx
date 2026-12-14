@@ -40,13 +40,14 @@ function saveFile(payload) {
 }
 
 export default function SyncPanel({ problemSave, children }) {
+  const profile = useRef(null);
   const dialog = useRef(null), client = useRef(null), working = useRef(false);
-  const [account, setUser] = useState(undefined), [busy, setBusy] = useState(false);
+  const [sessionUser, setUser] = useState(undefined), [busy, setBusy] = useState(false);
   const [comparison, setComparison] = useState(null), [message, setMessage] = useState(''), [error, setError] = useState('');
-  const ownerKey = "lean.ownerLogin.v1." + config?.url;
-  const rememberOwner = useRef(false);
+  // Ignore restored sessions from the old login flow.
+  const account = sessionUser && !/^[a-z][a-z0-9_]{3,19}@lean-users[.]invalid$/.test(sessionUser.email || "") ? null : sessionUser;
   const [verified, setVerified] = useState(null);
-  const user = verified && verified === account?.id ? account : null;
+  const user = verified && verified.id === account?.id ? account : null;
   const {auto, ready} = useAutoSync({ config: supported() ? config : null, client, dialog, working, user, setUser, setComparison, problemSave, readBase, remember });
   const [authError, setAuthError] = useState("");
   React.useEffect(() => {
@@ -61,17 +62,13 @@ export default function SyncPanel({ problemSave, children }) {
     async function check() {
       try {
         const {data, error} = await client.current.from("lean_sync_workspace")
-          .select("owner_id,username,original_owner").eq("owner_id", account.id).maybeSingle();
+          .select("owner_id,username,original_owner,role").eq("owner_id", account.id).maybeSingle();
         if (closed) return;
         if (error || !data) throw Error();
-        if (data.original_owner && data.username === "joonh1004" && account.email && rememberOwner.current) {
-          try { localStorage.setItem(ownerKey, account.email); } catch {}
-        }
-        rememberOwner.current = false;
         bindMember(data, account.id);
-        setVerified(account.id);
+        setVerified({ id: account.id, admin: data.role === "admin" });
       } catch {
-        if (!closed) setAuthError("계정 정보를 확인하지 못했어요. 인터넷 연결과 Supabase의 002 회원가입 SQL 적용 여부를 확인해 주세요.");
+        if (!closed) setAuthError("계정 정보를 확인하지 못했어요. 인터넷 연결과 Supabase의 003 역할 SQL 적용 여부를 확인해 주세요.");
       }
     }
     void check();
@@ -96,18 +93,11 @@ export default function SyncPanel({ problemSave, children }) {
       const id = inputs.get("id").trim().toLowerCase();
       const password = inputs.get("password");
       const validId = /^[a-z][a-z0-9_]{3,19}$/.test(id);
-      if (!validId && (signup || !id.includes("@"))) throw Error("아이디는 영문자로 시작하는 4~20자의 영문, 숫자, 밑줄 조합이에요.");
-      if (signup && id === "joonh1004") throw Error("이미 사용 중인 아이디예요.");
+      if (!validId) throw Error("아이디는 영문자로 시작하는 4~20자의 영문, 숫자, 밑줄 조합이에요.");
       if (signup && password !== inputs.get("repeat")) throw Error("비밀번호가 일치하지 않아요.");
       if (signup && new TextEncoder().encode(password).length > 72) throw Error("비밀번호는 72바이트 이하로 입력해 주세요.");
       choosePersistence(inputs.has("keep"));
-      let email = validId ? id + "@lean-users.invalid" : id;
-      if (id === "joonh1004") {
-        email = localStorage.getItem(ownerKey);
-        if (!email) throw Error("이 브라우저에서는 처음 한 번 기존 이메일을 아이디 칸에 입력하고 ‘이 기기에 아이디 연결 저장’을 체크해 로그인해 주세요.");
-      }
-      rememberOwner.current = !signup && !validId && inputs.has("alias");
-      const credentials = {email, password};
+      const credentials = {email: id + "@lean-users.invalid", password};
       const {data,error} = signup
         ? await client.current.auth.signUp(credentials)
         : await client.current.auth.signInWithPassword(credentials);
@@ -116,7 +106,7 @@ export default function SyncPanel({ problemSave, children }) {
         throw Error("이미 사용 중인 아이디예요.");
       if (signup && error) throw Error("가입하지 못했어요. 아이디 중복과 가입 설정을 확인해 주세요.");
       if (error || !data.user) throw Error("아이디 또는 비밀번호를 확인해 주세요.");
-      if (!data.session) throw Error("로그인 세션이 없어요. 이메일 인증 설정을 확인해 주세요.");
+      if (!data.session) throw Error("로그인을 완료하지 못했어요. 가입 설정을 확인해 주세요.");
       setUser(data.user);
       setComparison(null);
       setMessage('');
@@ -227,7 +217,18 @@ export default function SyncPanel({ problemSave, children }) {
   const open = () => { if (!problemSave.isPending()) dialog.current?.showModal(); };
   const issue = ["충돌 · 비교 필요", "동기화 재시도", "연결 오류"].includes(auto);
   return <>
-    {ready ? <AccountContext.Provider value={open}>{children}</AccountContext.Provider> :
+    {ready && <dialog ref={profile} className="logout-panel" aria-label="계정 설정"
+      onCancel={event => { if (working.current) event.preventDefault(); }}>
+      <button type="button" className="logout-close" aria-label="닫기" disabled={busy}
+        onClick={() => profile.current.close()}>×</button>
+      {error && <p role="alert">{error}</p>}
+      <button type="button" className="logout-action" disabled={busy} onClick={signOut}>로그아웃</button>
+    </dialog>}
+    {ready ? <AccountContext.Provider value={() => {
+      if (problemSave.isPending() || working.current) return;
+      setError("");
+      profile.current?.showModal();
+    }}>{children(verified.admin)}</AccountContext.Provider> :
       <Login notice={issue ? auto : "저장된 기록을 확인하고 있어요…"}>
         {issue && <button onClick={open}>계정 관리 및 동기화</button>}
       </Login>}
@@ -236,7 +237,7 @@ export default function SyncPanel({ problemSave, children }) {
       onCancel={event => { if (working.current) event.preventDefault(); }}>
       <header><h2 id="sync-title">기기 동기화</h2>
         <button type="button" disabled={busy} onClick={() => dialog.current.close()}>닫기</button></header>
-      <p>창을 닫으면 저장된 기록과 시간표, 문제 이미지가 자동으로 동기화돼요.</p>
+      <p>창을 닫으면 저장된 기록과 시간표가 자동으로 동기화돼요.</p>
       <p>로그아웃해도 이 브라우저에 저장된 기록은 남아요.</p>
             <p>계정: {memberName}</p>
             <div className="sync-actions">

@@ -17,8 +17,8 @@ import { loginStorage } from "./Login.jsx";
 import { defaultState } from "./quotes.js";
 
 // A new browser gets a random sample quote even before its first login.
-function untouched({ records, quotes, ids, study }) {
-  if (records !== null || ids.length || (study && study !== "{}")) return false;
+function untouched({ records, quotes, ids, study, catalog }) {
+  if (catalog != null || records !== null || ids.length || (study && study !== "{}")) return false;
   const q = JSON.parse(quotes) ?? defaultState();
   return (
     JSON.stringify(q.quotes) === JSON.stringify(defaultState().quotes) &&

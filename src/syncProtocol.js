@@ -1,3 +1,4 @@
+import {bookFrom} from "./studyBook.js";
 import { parseRecords } from './records.js';
 import { parseState } from './quotes.js';
 
@@ -61,11 +62,12 @@ function validateStudy(raw) {
     !/^\d{4}-\d{2}-\d{2}\.[0-8]$/.test(k) || typeof v !== "string")) throw invalid();
 }
 
-export async function encodeSnapshot({ records, quotes, problems, study }) {
+export async function encodeSnapshot({ records, quotes, problems, study, catalog }) {
   validateStudy(study);
   validateDocuments(records, quotes);
   const header = {version:1, records, quotes, problems:[]};
   if (study != null) header.study = study;
+  if (catalog != null) { bookFrom(catalog); header.catalog = catalog; }
   let size = encoder.encode(JSON.stringify(header)).length;
   if (size > maxSnapshot) throw tooLarge();
   for await (const { original, cleaned, ...metadata } of problems) {
@@ -86,6 +88,7 @@ export function decodeSnapshot(payload, { images = true } = {}) {
   if (value?.version !== 1) throw new Error('지원하지 않는 동기화 스냅샷 버전이에요.');
   validateDocuments(value.records, value.quotes);
   validateStudy(value.study);
+  if (value.catalog != null) bookFrom(value.catalog);
   validateProblems(value.problems);
   if (images) value.problems = value.problems.map(({ original, cleaned, ...meta }) => ({
     ...meta, original:decodeImage(original, 'original'), cleaned:decodeImage(cleaned, 'cleaned'),
