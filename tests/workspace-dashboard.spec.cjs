@@ -314,7 +314,7 @@ test("static loopback preview still makes no monitor requests", async ({
   const beforeDashboard = requests.length;
   await selectDashboard(page);
   await expect(
-    page.getByText(/공개 페이지에서는 작업 상태를 읽지 않습니다/),
+    page.getByText(/작업 상태는 로컬에서만 볼 수 있어요/),
   ).toBeVisible();
   await expect(page.locator("main iframe, main .lean-monitor")).toHaveCount(0);
   await page.waitForTimeout(2200);
@@ -355,7 +355,7 @@ test("static build displays a public-safe explanation and makes no monitor reque
   const beforeDashboard = requests.length;
   await selectDashboard(page);
   await expect(
-    page.getByText(/공개 페이지에서는 작업 상태를 읽지 않습니다/),
+    page.getByText(/작업 상태는 로컬에서만 볼 수 있어요/),
   ).toBeVisible();
   await expect(page.locator("main iframe")).toHaveCount(0);
   await page.waitForTimeout(2200);

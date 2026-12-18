@@ -318,7 +318,6 @@ export default function Repository({ store, commit, initialSelection = null, pro
           </label>
           {normalized && (
             <div className="search-state">
-              <span>저장소 전체 검색</span>
               <button onClick={() => setQuery("")}>검색 지우기</button>
             </div>
           )}

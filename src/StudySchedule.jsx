@@ -240,6 +240,7 @@ function Table({
   today,
   open,
   transfer,
+  clearCell,
   focus,
   clock,
 }) {
@@ -297,6 +298,13 @@ function Table({
                     },
                     active = today && cell.date === today;
                   const [s, a] = splitLesson(cell.value);
+                  const accepts = (e) =>
+                    transfer &&
+                    (!cell.value ||
+                      (!e.ctrlKey &&
+                        e.dataTransfer.types.includes(
+                          "application/x-lean-cell",
+                        )));
                   return (
                     <td className={active ? "st-col" : ""} key={c.id}>
                       <button
@@ -318,11 +326,22 @@ function Table({
                           )
                         }
                         onDragOver={(e) => {
-                          if (transfer && !s) e.preventDefault();
+                          if (accepts(e)) e.preventDefault();
                         }}
                         onDrop={(e) => {
                           e.preventDefault();
-                          if (transfer && !s) transfer(e, cell.id);
+                          if (accepts(e)) transfer(e, cell.id, cell.value);
+                        }}
+                        onContextMenu={(e) => {
+                          if (
+                            e.ctrlKey &&
+                            e.button === 2 &&
+                            cell.value &&
+                            clearCell
+                          ) {
+                            e.preventDefault();
+                            clearCell(cell.id);
+                          }
                         }}
                         onClick={() => open(cell)}
                       >
@@ -457,7 +476,10 @@ function Studio({ start, week, plan, book, save, close, error }) {
   }
   function place(id, v, from) {
     const cells = { ...t.cells };
-    if (from) delete cells[from];
+    if (from) {
+      if (cells[id]) cells[from] = cells[id];
+      else delete cells[from];
+    }
     if (v) cells[id] = v;
     else delete cells[id];
     change({ cells });
@@ -504,7 +526,6 @@ function Studio({ start, week, plan, book, save, close, error }) {
       <div className="st-top">
         <button onClick={exit}>‹ 시간표</button>
         <strong>{t.name}</strong>
-        <button onClick={exit}>나가기</button>
       </div>
       <div className="st-steps">
         {steps.map((s, i) => (
@@ -673,6 +694,7 @@ function Studio({ start, week, plan, book, save, close, error }) {
                     pick(v);
                   }
             }
+            clearCell={preview ? undefined : (id) => place(id, "")}
             transfer={
               preview
                 ? undefined
@@ -681,7 +703,8 @@ function Studio({ start, week, plan, book, save, close, error }) {
                         "application/x-lean-cell",
                       ),
                       s = e.dataTransfer.getData("application/x-lean-subject");
-                    if (from && t.cells[from])
+                    if (from === id) return;
+                    if (from && Object.hasOwn(t.cells, from) && t.cells[from])
                       place(id, t.cells[from], e.ctrlKey ? null : from);
                     else if (s && subjects.some((v) => v[0] === s)) {
                       const r = t.rows.find((v) => v.id === id.split(":")[0]),
@@ -761,7 +784,6 @@ function Start({ close, begin }) {
         템플릿 이름
         <input
           maxLength={40}
-          placeholder="방과 후 학습"
           value={name}
           onChange={(e) => set(e.target.value)}
         />
@@ -1000,11 +1022,15 @@ export default function StudySchedule({ onOpen }) {
       <Table
         {...{ t, subjects, items, week, today, clock }}
         open={pick}
-        transfer={(e, id) => {
+        clearCell={(id) => change({ [id]: "" })}
+        transfer={(e, id, targetValue) => {
           const from = e.dataTransfer.getData("application/x-lean-cell"),
             src = Object.values(items).find((v) => v.id === from);
           if (from !== id && src?.value)
-            change({ [id]: src.value, ...(!e.ctrlKey && { [from]: "" }) });
+            change({
+              [id]: src.value,
+              ...(!e.ctrlKey && { [from]: targetValue }),
+            });
         }}
       />
       {!!extra.length && (

@@ -1,0 +1,2144 @@
+<!doctype html>
+<html lang="ko">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Lean · 학습 아카이브</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: #1b3048;
+      background: #f6f8fb;
+      font:
+        15px/1.55 "Pretendard",
+        "Malgun Gothic",
+        sans-serif;
+      letter-spacing: -0.04em;
+    }
+    button,
+    input,
+    select {
+      font: inherit;
+      letter-spacing: inherit;
+      color: inherit;
+    }
+    button,
+    select,
+    .upload {
+      cursor: pointer;
+      background: white;
+      border: 1px solid #dce4ee;
+      border-radius: 11px;
+      padding: 11px 18px;
+      font-weight: 600;
+    }
+    button:hover,
+    .upload:hover {
+      filter: brightness(0.96);
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+    button:focus-visible {
+      outline: 3px solid #76a7e8;
+    }
+    button.main {
+      background: #305581;
+      color: white;
+      border-color: transparent;
+    }
+    button.soft,
+    .tabs .active {
+      background: #e7effb;
+      color: #254e84;
+      border-color: transparent;
+    }
+    small,
+    .muted {
+      color: #65768a;
+      font-size: 13px;
+    }
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: 27px;
+    }
+    h2 {
+      font-size: 20px;
+    }
+    h3 {
+      font-size: 16px;
+    }
+    b,
+    strong {
+      font-weight: 700;
+    }
+    aside {
+      position: fixed;
+      inset: 0 auto 0 0;
+      width: 204px;
+      background: #fff;
+      border-right: 1px solid #e5eaf1;
+      padding: 32px 17px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .logo,
+    .row,
+    .tabs,
+    .user,
+    .top,
+    header,
+    footer {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .logo {
+      font-size: 24px;
+      font-weight: bold;
+      margin: 0 10px 42px;
+    }
+    .logo i,
+    .user i,
+    .ico {
+      display: grid;
+      place-items: center;
+      font-style: normal;
+      border-radius: 13px;
+      background: #20344e;
+      color: #fff;
+      width: 40px;
+      height: 40px;
+    }
+    .logo i span {
+      color: #a0e0ce;
+    }
+    .user {
+      margin-top: auto;
+      padding: 20px 5px 0;
+      border-top: 1px solid #e3e9f0;
+    }
+    .user i {
+      border-radius: 50%;
+      background: #dff2eb;
+      color: #176953;
+    }
+    aside button,
+    aside .nav {
+      padding: 13px 19px;
+      text-align: left;
+      color: #647387;
+      font-weight: 600;
+      border: 0;
+      font-size: 16px;
+    }
+    aside .current {
+      background: #e6effc;
+      color: #294f83;
+    }
+    aside small {
+      margin: 35px 18px 4px;
+    }
+    .nav.dim {
+      color: #8a98ab;
+    }
+    main {
+      margin-left: 204px;
+      padding: 30px 4vw 44px;
+      max-width: 1520px;
+    }
+    .between,
+    header,
+    footer,
+    .top {
+      justify-content: space-between;
+    }
+    .wrap,
+    header,
+    footer {
+      flex-wrap: wrap;
+    }
+    header {
+      margin-bottom: 28px;
+    }
+    .tabs {
+      gap: 3px;
+      background: #eaf0f6;
+      padding: 4px;
+      border-radius: 13px;
+    }
+    .tabs button {
+      padding: 8px 16px;
+      background: transparent;
+      border: 0;
+      color: #5c6f86;
+      font-size: 14px;
+    }
+    .tabs button.active {
+      background: #fff;
+      box-shadow: 0 2px 5px #1830500c;
+    }
+    .badge,
+    .tag {
+      display: inline-block;
+      font-size: 13px;
+      background: #e3f4ea;
+      color: #236245;
+      padding: 5px 11px;
+      border-radius: 8px;
+      font-weight: 600;
+    }
+    .tag {
+      background: #ecf2fa;
+      color: #395e8b;
+    }
+    .card {
+      background: #fff;
+      border: 1px solid #e0e7ef;
+      border-radius: 20px;
+      padding: 26px;
+      min-width: 0;
+    }
+    .hero {
+      background: linear-gradient(105deg, #dff5ed, #e9f2fc 65%, #eeeafa);
+      padding: 23px 30px;
+      border-radius: 20px;
+      margin-bottom: 22px;
+    }
+    .hero b {
+      font-size: 22px;
+      display: block;
+      margin-top: 4px;
+    }
+    .metrics,
+    .grid,
+    .types,
+    .two {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+      margin: 18px 0;
+    }
+    .metrics .card {
+      padding: 19px 24px;
+    }
+    .big {
+      font-size: 32px;
+      letter-spacing: -0.055em;
+      font-variant-numeric: tabular-nums;
+    }
+    .grid {
+      grid-template-columns: 1.13fr 1fr;
+    }
+    .two {
+      grid-template-columns: 1fr 1fr;
+    }
+    .stat {
+      display: grid;
+      grid-template-columns: 14px 1fr 60px 53px;
+      align-items: center;
+      gap: 9px;
+      margin: 19px 0;
+      font-size: 14px;
+    }
+    .stat b {
+      text-align: right;
+    }
+    .dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+    .track {
+      height: 7px;
+      border-radius: 8px;
+      background: #edf1f6;
+      overflow: hidden;
+      margin-top: 6px;
+    }
+    .track div {
+      height: 100%;
+      border-radius: 8px;
+    }
+    .bars {
+      display: flex;
+      justify-content: space-around;
+      gap: 9px;
+      height: 205px;
+      background: repeating-linear-gradient(
+        0deg,
+        #e6edf5 0 1px,
+        transparent 1px 47px
+      );
+      margin: 30px 0 50px;
+    }
+    .bar {
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      align-items: center;
+      position: relative;
+      width: 11%;
+      font-size: 13px;
+    }
+    .bar div {
+      width: 75%;
+    }
+    .bar label {
+      position: absolute;
+      bottom: -29px;
+      color: #536880;
+    }
+    .bar b {
+      margin-bottom: 6px;
+    }
+    .legend {
+      font-size: 13px;
+      color: #56677d;
+    }
+    .legend i {
+      margin-right: 5px;
+    }
+    .center {
+      text-align: center;
+    }
+    .pad {
+      margin-top: 23px;
+    }
+    .question {
+      font:
+        20px/1.9 "Batang",
+        "Times New Roman",
+        serif;
+      letter-spacing: 0;
+      word-break: keep-all;
+    }
+    .question strong {
+      display: block;
+      font-size: 24px;
+      margin-bottom: 18px;
+    }
+    .question sub {
+      font-size: 65%;
+    }
+    .review {
+      padding: 35px 40px;
+      min-height: 195px;
+    }
+    .progress {
+      display: flex;
+      gap: 7px;
+      margin: 18px 0 26px;
+    }
+    .progress i {
+      height: 5px;
+      background: #e3eaf2;
+      border-radius: 5px;
+      flex: 1;
+    }
+    .progress .on {
+      background: #418b79;
+    }
+    .upload {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 8px;
+      min-height: 142px;
+      border: 1.5px dashed #adc0d4;
+      background: #f7faff;
+      margin-top: 15px;
+      color: #355983;
+    }
+    .upload img {
+      width: 100%;
+      height: 120px;
+      object-fit: contain;
+    }
+    .answer {
+      width: 100%;
+      margin: 16px 0;
+      border: 1px solid #ccd9e9;
+      border-radius: 12px;
+      padding: 15px;
+      font-size: 19px;
+    }
+    .hint {
+      background: #eaf6ef;
+      color: #205c45;
+      padding: 21px 25px;
+      border-radius: 15px;
+    }
+    .hint p {
+      font-weight: 600;
+      font-size: 17px;
+      margin-top: 10px;
+    }
+    .proof {
+      border-left: 3px solid #4c9e7e;
+      background: #f4f9f6;
+      padding: 15px 19px;
+      margin-top: 20px;
+    }
+    .hand {
+      font:
+        italic 21px/1.9 Georgia,
+        serif;
+      color: #334e79;
+      background: repeating-linear-gradient(white 0 38px, #e0e8f5 38px 39px);
+      padding: 8px 20px;
+      letter-spacing: 0;
+    }
+    .type {
+      display: block;
+      text-align: left;
+      padding: 26px 22px;
+      min-height: 205px;
+      border-radius: 18px;
+    }
+    .type.active {
+      background: #f2f7ff;
+      box-shadow: inset 0 0 0 2px #365789;
+    }
+    .type h2 {
+      margin: 22px 0 9px;
+    }
+    .type small {
+      font-weight: 400;
+      display: block;
+    }
+    .ico {
+      background: #e5eefc;
+      color: #365789;
+      font-size: 20px;
+    }
+    .split {
+      height: 15px;
+      display: flex;
+      border-radius: 8px;
+      overflow: hidden;
+      margin: 24px 0;
+    }
+    .split div {
+      height: 100%;
+    }
+    .list {
+      display: grid;
+      grid-template-columns: 40px 1fr 1fr 110px;
+      align-items: center;
+      gap: 13px;
+      padding: 15px 0;
+      border-bottom: 1px solid #e7ecf2;
+    }
+    .paper {
+      background: white;
+      border: 1px solid #dae3ee;
+      border-radius: 4px;
+      padding: 38px;
+      margin-top: 18px;
+    }
+    .paper h2 {
+      border-bottom: 2px solid #203040;
+      padding: 0 0 20px;
+      font:
+        700 28px Batang,
+        serif;
+    }
+    .paper .question {
+      font-size: 17px;
+      padding: 18px 22px;
+      min-height: 170px;
+    }
+    .paper .two {
+      gap: 0;
+      background: linear-gradient(
+        90deg,
+        transparent 49.9%,
+        #d6dee5 50%,
+        transparent 50.1%
+      );
+    }
+    footer {
+      margin: 24px 0 0;
+    }
+    .tiny {
+      border: none;
+      background: transparent;
+      padding: 6px;
+      color: #42648b;
+    }
+    .sub {
+      font-size: 13px;
+      color: #63778e;
+      font-weight: 600;
+    }
+    .space {
+      margin: 50px auto 24px;
+      max-width: 970px;
+    }
+    .notice {
+      font-size: 13px;
+      color: #60758e;
+      padding: 8px 0;
+    }
+    .thin {
+      font-weight: 400;
+    }
+    .titleline {
+      margin: 24px 0 16px;
+    }
+    .stack {
+      display: grid;
+      gap: 12px;
+    }
+    .mini {
+      padding: 18px 20px;
+      border: 1px solid #e0e7ef;
+      border-radius: 14px;
+    }
+    .mini p {
+      margin-top: 8px;
+    }
+    @media (max-width: 1050px) {
+      aside {
+        width: 155px;
+        padding: 25px 10px;
+      }
+      main {
+        margin-left: 155px;
+        padding: 23px;
+      }
+      aside button,
+      aside .nav {
+        padding: 11px;
+      }
+      .grid {
+        grid-template-columns: 1fr;
+      }
+      .types {
+        gap: 9px;
+      }
+      .type {
+        padding: 18px 14px;
+      }
+      .user {
+        font-size: 13px;
+      }
+    }
+    @media (max-width: 800px) {
+      aside {
+        position: static;
+        width: 100%;
+        flex-direction: row;
+        align-items: center;
+        padding: 10px 16px;
+      }
+      .logo {
+        font-size: 19px;
+        margin: 0 auto 0 0;
+      }
+      .logo i {
+        width: 32px;
+        height: 32px;
+      }
+      .user,
+      aside .nav,
+      aside small,
+      aside .recent {
+        display: none;
+      }
+      main {
+        margin: 0;
+        padding: 18px;
+      }
+      .metrics {
+        gap: 7px;
+      }
+      .metrics .card {
+        padding: 12px;
+      }
+      .big {
+        font-size: 23px;
+      }
+      .card {
+        padding: 19px;
+      }
+      .types,
+      .two {
+        grid-template-columns: 1fr;
+      }
+      .type {
+        min-height: auto;
+      }
+      .type h2 {
+        margin: 10px 0;
+      }
+      .paper .two {
+        background: none;
+      }
+      .list {
+        grid-template-columns: 25px 1fr 80px;
+        font-size: 13px;
+      }
+      .list span:nth-child(3) {
+        display: none;
+      }
+      .tabs button {
+        padding: 8px 11px;
+      }
+      .hero {
+        padding: 18px;
+      }
+      .hero b {
+        font-size: 17px;
+      }
+      .space {
+        margin-top: 20px;
+      }
+      .question {
+        font-size: 17px;
+      }
+      .row {
+        gap: 8px;
+      }
+      .stat {
+        gap: 5px;
+      }
+      .card select {
+        max-width: 125px;
+        padding: 8px;
+      }
+      header {
+        margin-bottom: 18px;
+      }
+    }
+    @media print {
+      body {
+        print-color-adjust: exact;
+        -webkit-print-color-adjust: exact;
+      }
+      aside {
+        position: absolute;
+      }
+      .paper {
+        margin-top: 0;
+      }
+      .space {
+        margin-top: 20px;
+      }
+      button {
+        break-inside: avoid;
+      }
+    }
+    body {
+      background: #f6f8fb;
+      letter-spacing: -0.035em;
+      font-size: 14px;
+    }
+    main {
+      padding: 28px 3.5vw;
+      max-width: 1660px;
+    }
+    header {
+      margin-bottom: 28px;
+      min-height: 50px;
+    }
+    .navicon {
+      height: 19px;
+      width: 19px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.7;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      flex: none;
+    }
+    aside {
+      padding: 29px 16px;
+      gap: 4px;
+      background: #fff;
+    }
+    aside button,
+    aside .nav {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 15px;
+      padding: 13px 14px;
+      border-radius: 10px;
+    }
+    .logo {
+      margin-bottom: 34px;
+    }
+    .logo i {
+      font-size: 21px;
+    }
+    .user {
+      margin-top: 0;
+    }
+    .push {
+      margin-top: auto;
+    }
+    .recent {
+      font-size: 14px;
+    }
+    aside small {
+      margin: 24px 13px 8px;
+    }
+    .tabs {
+      background: #e9eef5;
+    }
+    .card {
+      box-shadow: 0 4px 14px #203b5803;
+      border-radius: 17px;
+      padding: 23px;
+    }
+    .hero {
+      background: linear-gradient(115deg, #d9f2e8, #e7f0ff 78%, #eeeafa);
+      position: relative;
+      overflow: hidden;
+    }
+    .hero > * {
+      position: relative;
+      z-index: 1;
+    }
+    .hero:after {
+      content: "∑";
+      font: italic 185px Georgia;
+      position: absolute;
+      color: #fff7;
+      left: 44%;
+      top: -45px;
+      transform: rotate(-12deg);
+    }
+    .metrics .card {
+      padding: 14px 22px;
+    }
+    .metrics,
+    .grid {
+      margin: 14px 0;
+      gap: 15px;
+    }
+    .big {
+      font-size: 30px;
+    }
+    .stat {
+      margin: 15px 0;
+      grid-template-columns: 12px 1fr 85px 54px;
+    }
+    .stat:last-child {
+      margin-bottom: 0;
+    }
+    .stat .track {
+      margin-top: 4px;
+    }
+    .metrics .card > div {
+      display: flex;
+      gap: 7px;
+      align-items: baseline;
+    }
+    .bars {
+      height: 183px;
+      margin-top: 35px;
+    }
+    .bar div {
+      max-width: 33px;
+    }
+    .space {
+      margin: 30px auto 0;
+      max-width: 1100px;
+    }
+    .sub {
+      font-size: 12px;
+    }
+    .titleline {
+      margin: 19px 0 10px;
+    }
+    .topline {
+      margin: 8px 0 22px;
+    }
+    .faint {
+      color: #6f8095;
+    }
+    .xcenter {
+      max-width: 818px;
+      margin: auto;
+    }
+    .capture {
+      min-height: calc(100dvh - 145px);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 2vh 0 4vh;
+    }
+    .capture .intro {
+      display: flex;
+      flex: 1;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      min-height: 300px;
+      gap: 11px;
+    }
+    .intro h1 {
+      font-size: 32px;
+      letter-spacing: -0.06em;
+    }
+    .noteicon {
+      width: 96px;
+      height: 112px;
+      background: linear-gradient(140deg, #fff, #f6fbfa);
+      border-radius: 13px;
+      box-shadow:
+        0 8px 22px #20405215,
+        inset 0 0 0 1px #deebe8;
+      transform: rotate(9deg);
+      margin: 0 0 22px;
+      position: relative;
+      text-align: center;
+      font: italic bold 37px/78px Georgia;
+      color: #347560;
+    }
+    .pile {
+      transform: rotate(-15deg);
+      background: #cfe9df;
+      border-radius: 13px;
+      width: 96px;
+      height: 110px;
+      margin: 0 auto 30px;
+    }
+    .pile .noteicon {
+      transform: rotate(21deg);
+      left: 14px;
+      top: 4px;
+    }
+    .noteicon:after {
+      content: "";
+      position: absolute;
+      height: 4px;
+      width: 58px;
+      background: #ccdeda;
+      top: 76px;
+      left: 19px;
+      box-shadow: 0 10px #dce8e5;
+      border-radius: 3px;
+    }
+    .compose {
+      border: 1px solid #d2ddeb;
+      box-shadow: 0 12px 36px #2239540c;
+      border-radius: 23px;
+      background: white;
+      padding: 24px;
+    }
+    .compose textarea {
+      border: none;
+      resize: none;
+      padding: 9px 0;
+      font-size: 17px;
+      outline-offset: 4px;
+      min-height: 78px;
+    }
+    .compose label:first-child {
+      color: #345984;
+      font-weight: bold;
+    }
+    .compose .upload {
+      display: flex;
+      flex-direction: row;
+      min-height: 0;
+      margin: 0;
+      border: 0;
+      padding: 12px 18px;
+    }
+    .compose .row {
+      flex-wrap: wrap;
+    }
+    textarea,
+    .input {
+      padding: 13px;
+      width: 100%;
+      font: inherit;
+      font-size: 15px;
+      line-height: 1.6;
+      border: 1px solid #d6e0e9;
+      border-radius: 11px;
+      background: white;
+      color: inherit;
+      resize: vertical;
+    }
+    textarea {
+      display: block;
+    }
+    input[type="file"] {
+      display: none;
+    }
+    .picBox {
+      width: 100%;
+      height: 310px;
+      object-fit: contain;
+    }
+    .scan {
+      background: #f6f0e6;
+      color: #262c30;
+      padding: 26px;
+      box-shadow: 0 3px 14px #45311913;
+      max-width: 480px;
+      margin: 14px auto;
+      border: 1px solid #e7decd;
+      border-radius: 4px;
+      font:
+        19px/1.8 Batang,
+        serif;
+      transform: rotate(-1deg);
+      text-align: left;
+    }
+    .scan em {
+      display: block;
+      color: #376852;
+      font: bold 20px Georgia;
+      margin-bottom: 16px;
+    }
+    .scan .hand {
+      background: none;
+      transform: rotate(-4deg);
+      padding: 16px 30px 0;
+      font-size: 19px;
+    }
+    .scan .mark {
+      color: #a0473e;
+      float: right;
+      font: italic 15px Batang;
+    }
+    .clean {
+      min-height: 260px;
+      padding: 28px 14px;
+      color: #171f2b;
+    }
+    .clean b {
+      display: block;
+      margin-bottom: 30px;
+    }
+    .formlabel {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      color: #516782;
+      margin: 0 0 8px;
+    }
+    .fields {
+      display: grid;
+      grid-template-columns: 1fr 1.5fr 1fr;
+      gap: 14px;
+      margin: 18px 0;
+    }
+    .fields select {
+      width: 100%;
+      height: 50px;
+      padding: 0 12px;
+    }
+    .splitview {
+      display: grid;
+      grid-template-columns: 218px 1fr;
+      gap: 18px;
+    }
+    .folders button {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      margin: 3px 0;
+      font-size: 14px;
+      text-align: left;
+      border: 0;
+      padding: 13px;
+    }
+    .folders h3 {
+      margin: 0 12px 18px;
+    }
+    .folders .selected {
+      color: #205e48;
+      background: #e2f4eb;
+    }
+    .folders {
+      padding: 19px 10px;
+    }
+    .librow {
+      display: grid;
+      align-items: center;
+      grid-template-columns: 36px 1fr 1fr 76px 12px;
+      gap: 8px;
+      width: 100%;
+      text-align: left;
+      padding: 19px 6px;
+      border: 0;
+      border-radius: 0;
+      border-bottom: 1px solid #ebeff4;
+      font-size: 14px;
+    }
+    .librow span {
+      font-size: 13px;
+      color: #63748b;
+      font-weight: 400;
+    }
+    .librow:hover {
+      background: #f5f9ff;
+    }
+    .librow b {
+      overflow-wrap: anywhere;
+    }
+    .librow .due {
+      color: #1c7557;
+      font-weight: 600;
+    }
+    .librow.head {
+      background: #f5f7fb;
+      padding: 10px 6px;
+      border-radius: 7px;
+    }
+    .librow.head span {
+      font-size: 12px;
+    }
+    .filter {
+      width: 210px;
+      padding: 10px;
+      font-size: 14px;
+    }
+    .light {
+      font-size: 13px;
+      color: #758399;
+      font-weight: 500;
+    }
+    .footmsg {
+      color: #6c778a;
+      font-size: 13px;
+    }
+    .compose button.main {
+      padding: 13px 22px;
+    }
+    .purpose {
+      margin: 16px 0;
+      word-break: keep-all;
+    }
+    .lesson {
+      margin: 12px 0 0;
+    }
+    .metricHelp {
+      font-size: 12px;
+      float: right;
+      color: #73859d;
+    }
+    .quiet {
+      border: 0;
+      background: transparent;
+      color: #395c88;
+      font-size: 14px;
+      padding: 10px;
+    }
+    .warning {
+      background: #fff1da;
+      color: #815522;
+    }
+    .time {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 20px 0;
+    }
+    .time b {
+      flex: 1;
+      background: #e8f5ef;
+      color: #1c6149;
+      text-align: center;
+      padding: 12px 0;
+      border-radius: 10px;
+    }
+    .badge,
+    .tag {
+      white-space: nowrap;
+    }
+    .paper .two {
+      display: block;
+      column-count: 2;
+      column-rule: 1px solid #d9e0ea;
+      background: none;
+    }
+    .paper .question {
+      break-inside: avoid;
+    }
+    .paper .question:empty {
+      display: none;
+    }
+    .note {
+      padding: 11px 15px;
+      border-radius: 9px;
+      background: #edf2f7;
+      color: #53677e;
+      font-size: 13px;
+    }
+    .review {
+      min-height: 180px;
+    }
+    .review .question {
+      font-size: 21px;
+    }
+    .hand {
+      font-size: 19px;
+      line-height: 39px;
+    }
+    .upload .hand {
+      line-height: 30px;
+      background: none;
+    }
+    .proof {
+      line-height: 1.8;
+    }
+    .goalBox {
+      margin-top: 15px;
+    }
+    .type {
+      min-height: 194px;
+    }
+    .mini {
+      overflow-wrap: anywhere;
+    }
+    .tabs button {
+      white-space: nowrap;
+    }
+    .grid h2 {
+      font-size: 18px;
+    }
+    @media (max-width: 1110px) {
+      .splitview {
+        grid-template-columns: 165px 1fr;
+      }
+      .librow {
+        grid-template-columns: 28px 1fr 83px 14px;
+      }
+      .librow > *:nth-child(3) {
+        display: none;
+      }
+      main {
+        padding: 22px;
+      }
+      .grid {
+        grid-template-columns: 1fr 1fr;
+      }
+      .grid .card {
+        padding: 17px;
+      }
+      .grid .stat {
+        grid-template-columns: 10px 1fr 63px 43px;
+      }
+      .tabs button {
+        padding: 9px;
+      }
+      .space {
+        margin-top: 15px;
+      }
+      header {
+        gap: 8px;
+      }
+      .card {
+        padding: 18px;
+      }
+    }
+    @media (max-width: 900px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+      .splitview {
+        display: block;
+      }
+      .folders {
+        display: flex;
+        align-items: center;
+        overflow-x: auto;
+        margin-bottom: 12px;
+        padding: 8px;
+      }
+      .folders button {
+        white-space: nowrap;
+        width: auto;
+        gap: 7px;
+      }
+      .folders h3 {
+        display: none;
+      }
+      .fields {
+        grid-template-columns: 1fr 1fr;
+      }
+      .fields label:last-child {
+        grid-column: 1/-1;
+      }
+      .two {
+        grid-template-columns: 1fr;
+      }
+      .capture {
+        min-height: 72vh;
+      }
+      .type {
+        min-height: 0;
+      }
+      .paper .two {
+        column-count: 1;
+      }
+      .librow {
+        grid-template-columns: 24px 1fr 70px 10px;
+      }
+      .hero:after {
+        display: none;
+      }
+    }
+    @media (max-width: 800px) {
+      aside {
+        padding: 10px 13px;
+      }
+      aside .nav,
+      aside .recent,
+      aside small,
+      .user,
+      .push {
+        display: none;
+      }
+      aside button {
+        font-size: 14px;
+        padding: 10px;
+        gap: 5px;
+      }
+      .logo {
+        margin: 0 auto 0 0;
+      }
+      .logo i {
+        width: 32px;
+        height: 32px;
+      }
+      .capture {
+        min-height: 76vh;
+      }
+      .two {
+        gap: 10px;
+      }
+      .tabs {
+        max-width: 100%;
+        overflow: auto;
+      }
+      .tabs button {
+        font-size: 13px;
+      }
+      .hero {
+        padding: 18px;
+        gap: 16px;
+      }
+      .hero .row {
+        flex-wrap: wrap;
+      }
+      .metrics {
+        gap: 6px;
+      }
+      .metrics .card {
+        padding: 11px;
+      }
+      .big {
+        font-size: 24px;
+      }
+      .fields {
+        display: block;
+      }
+      .fields label {
+        display: block;
+        margin-bottom: 8px;
+      }
+      .card .input {
+        max-width: 100%;
+      }
+      .filter {
+        width: 135px;
+      }
+      .titleline {
+        flex-wrap: wrap;
+      }
+      .paper {
+        padding: 14px;
+      }
+      .row {
+        flex-wrap: wrap;
+      }
+      .compose {
+        padding: 16px;
+      }
+      .sub {
+        display: none;
+      }
+      .hero b {
+        font-size: 18px;
+      }
+      .question {
+        overflow-wrap: anywhere;
+      }
+      .list {
+        grid-template-columns: 28px 1fr 110px;
+      }
+      .grid {
+        gap: 12px;
+      }
+      .xcenter {
+        max-width: 100%;
+      }
+      h1 {
+        font-size: 23px;
+      }
+      h2 {
+        font-size: 18px;
+      }
+      .intro h1 {
+        font-size: 27px;
+      }
+      .row .tiny {
+        padding: 4px;
+      }
+      .topline {
+        flex-wrap: wrap;
+      }
+      .capture .intro {
+        min-height: 310px;
+      }
+      .scan {
+        font-size: 16px;
+      }
+      .studyNav {
+        display: none;
+      }
+    }
+    @media (max-width: 460px) {
+      .tabs {
+        order: 3;
+        width: 100%;
+        justify-content: space-between;
+      }
+      .tabs button {
+        padding: 8px 7px;
+      }
+      .metrics .card {
+        padding: 8px;
+        font-size: 11px;
+      }
+      .metrics .big {
+        font-size: 20px;
+      }
+      .metrics small {
+        font-size: 11px;
+      }
+      .card {
+        padding: 14px;
+      }
+      .librow {
+        font-size: 13px;
+      }
+      .hero button {
+        font-size: 13px;
+        padding: 10px 14px;
+      }
+      main {
+        padding: 14px;
+      }
+      .two {
+        margin: 12px 0;
+      }
+      .grid .card {
+        padding: 14px;
+      }
+      .grid .stat {
+        gap: 4px;
+      }
+      .compose button.main,
+      .compose .upload {
+        padding: 11px;
+        font-size: 13px;
+      }
+      .light {
+        font-size: 11px;
+      }
+      .scan .hand {
+        font-size: 16px;
+      }
+      .capture .intro {
+        min-height: 245px;
+      }
+      .bar label {
+        font-size: 11px;
+      }
+      .legend {
+        font-size: 12px;
+      }
+      .type h2 {
+        margin: 8px 0;
+      }
+      .question {
+        font-size: 16px;
+      }
+      .answer {
+        font-size: 16px;
+      }
+      .type {
+        padding: 16px;
+      }
+      .time {
+        gap: 5px;
+      }
+      .time b {
+        font-size: 12px;
+      }
+      .review {
+        min-height: 140px;
+      }
+      .hand {
+        padding: 5px;
+        font-size: 17px;
+      }
+    }
+    @media print {
+      aside {
+        position: absolute;
+      }
+      .space {
+        margin-top: 22px;
+      }
+      .hero:after {
+        display: none;
+      }
+    }
+    body {
+      background: #f9fbff;
+    }
+    main {
+      margin: 0 auto;
+      padding: 4px 8px 28px;
+    }
+    header {
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    header .tabs {
+      display: flex;
+      max-width: 100%;
+      overflow: auto;
+    }
+    header .tabs button {
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .preview-note {
+      font-size: 13px;
+      color: #546b85;
+      margin: 0 0 20px;
+    }
+    .capture {
+      min-height: min(620px, 72vh);
+    }
+    @media (max-width: 760px) {
+      header .tabs {
+        order: 3;
+        width: 100%;
+      }
+      main {
+        padding: 3px;
+      }
+    }
+  </style>
+  <body>
+    <div id="app"></div>
+    <script>
+      const $ = (s) => document.querySelector(s);
+      const names = ["국어", "수학", "영어", "한국사", "사회", "과학"],
+        colors = [
+          "#eabf49",
+          "#70b886",
+          "#ed8d77",
+          "#b5825f",
+          "#af94d1",
+          "#64b5df",
+        ];
+      const btn = (s, d, c = "") =>
+        '<button class="' +
+        c +
+        '" onclick="go(\'' +
+        d +
+        "')\">" +
+        s +
+        "</button>";
+      let view = "home",
+        range = 0,
+        subject = -1,
+        mode = 0,
+        pic = "",
+        sample = false,
+        answer = "",
+        index = 0,
+        pg = 0;
+      const question = [
+        "방정식 log<sub>2</sub>(x − 1) + log<sub>2</sub>(x − 3) = 3 의 실근을 구하시오.",
+        "첫째항이 2, 공비가 3인 등비수열의 첫째항부터 제4항까지의 합을 구하시오.",
+        "두 함수 y = 2ˣ, y = 8 의 그래프가 만나는 점의 x좌표를 구하시오.",
+        "함수 y = 3 sin x + 2 의 최댓값을 구하시오.",
+        "a₁ = 1, aₙ₊₁ = 2aₙ + 1 일 때 a₄의 값을 구하시오.",
+      ];
+      const goals = [
+        "로그를 합치기 전에 진수 조건을 먼저 적기",
+        "등비수열의 합 공식에서 항의 개수 확인하기",
+        "두 식의 밑을 같게 만들기",
+        "사인 함수의 값의 범위를 먼저 적기",
+        "첫째항부터 차례대로 대입하기",
+      ];
+      const solutions = [
+        "x > 1,  x > 3   ∴  x > 3<br>(x − 1)(x − 3) = 8<br>(x − 5)(x + 1) = 0<br>∴  x = 5",
+        "n = 4<br>S₄ = 2(3⁴ − 1) / 2 = 80",
+        "2ˣ = 2³<br>x = 3",
+        "−1 ≤ sin x ≤ 1<br>−1 ≤ 3 sin x + 2 ≤ 5",
+        "a₁ = 1, a₂ = 3<br>a₃ = 7, a₄ = 15",
+      ];
+      const proof = [
+        "첫 줄에서 진수 조건을 x > 3으로 정리한 다음 두 로그를 합쳤어.",
+        "공식에 대입하기 전에 항의 개수를 4로 적었어.",
+        "8을 2³으로 바꿔 밑을 통일했어.",
+        "첫 줄에 사인 함수의 최솟값과 최댓값을 모두 적었어.",
+        "첫째항부터 넷째항까지 순서대로 계산했어.",
+      ];
+      const keys = ["5", "80", "3", "5", "15"];
+      function go(v) {
+        if (v === "set") pg = 0;
+        view = v;
+        render();
+        scrollTo(0, 0);
+      }
+      function home() {
+        let data = names.map((n, j) => {
+          let daily = Array.from({ length: range ? 30 : 7 }, (_, i) => {
+            let day = i + (range ? 0 : 23);
+            return [
+              (j * 5 + day * 3 + 2) % 4,
+              (day + j * 3) % 7 === 3 || (day === 28 && j === 1)
+                ? j === 1
+                  ? 30
+                  : 6
+                : 0,
+            ];
+          });
+          let count = daily.reduce((t, [a, b]) => t + a + b, 0);
+          return {
+            n,
+            daily,
+            count,
+            correct: Math.round(
+              count * [0.83, 0.74, 0.88, 0.81, 0.72, 0.79][j],
+            ),
+          };
+        });
+        data[1].daily.at(-1)[0] += attempts.length;
+        data[1].count += attempts.length;
+        data[1].correct += attempts.filter((a) => a.correct).length;
+        let group = subject === -1 ? data : [data[subject]],
+          total = (k) => group.reduce((t, v) => t + v[k], 0);
+        let points = Array.from({ length: range ? 6 : 7 }, (_, i) =>
+          group.reduce(
+            ([x, y], r) =>
+              r.daily
+                .slice(i * (range ? 5 : 1), (i + 1) * (range ? 5 : 1))
+                .reduce(([a, b], [c, d]) => [a + c, b + d], [x, y]),
+            [0, 0],
+          ),
+        );
+        let max = Math.max(1, ...points.map(([a, b]) => a + b)),
+          sum = total("count"),
+          correct = total("correct");
+        return (
+          '<div class="hero row between wrap"><div><small>수학 아카이브</small><b>오늘의 복습　' +
+          (5 - index) +
+          '문제</b></div><div class="row">' +
+          btn("문항지 제작", "types") +
+          btn("복습 시작　→", index === 5 ? "finish" : "review", "main") +
+          '</div></div><div class="row between titleline"><h2>학습 통계</h2><select aria-label="과목 선택" onchange="subject=+this.value;render()">' +
+          ["전체 과목", ...names]
+            .map(
+              (s, i) =>
+                '<option value="' +
+                (i - 1) +
+                '" ' +
+                (subject === i - 1 ? "selected" : "") +
+                ">" +
+                s +
+                "</option>",
+            )
+            .join("") +
+          '</select></div><div class="metrics">' +
+          [
+            ["풀이 문항", sum, "문제"],
+            ["정답", correct, "문제"],
+            ["정답률", ((100 * correct) / sum).toFixed(1), "%"],
+          ]
+            .map(
+              ([n, v, u]) =>
+                '<div class="card"><small>' +
+                n +
+                '</small><div><b class="big">' +
+                v +
+                "</b> " +
+                u +
+                "</div></div>",
+            )
+            .join("") +
+          '</div><div class="grid"><div class="card"><div class="row between"><h2>과목별 정답률</h2><small>정답 / 풀이</small></div>' +
+          data
+            .map(
+              ({ n, count, correct }, j) =>
+                '<div class="stat" style="opacity:' +
+                (subject < 0 || subject === j ? 1 : 0.48) +
+                '"><i class="dot" style="background:' +
+                colors[j] +
+                '"></i><div>' +
+                n +
+                '<div class="track"><div style="background:' +
+                colors[j] +
+                ";width:" +
+                (correct / count) * 100 +
+                '%"></div></div></div><small style="text-align:right">' +
+                correct +
+                " / " +
+                count +
+                "</small><b>" +
+                Math.round((correct / count) * 100) +
+                "%</b></div>",
+            )
+            .join("") +
+          '</div><div class="card"><div class="row between"><h2>학습량</h2><small>' +
+          (subject < 0 ? "전체 과목" : names[subject]) +
+          ' · 문항 수</small></div><div class="bars">' +
+          points
+            .map(
+              ([a, b], i) =>
+                '<div class="bar" title="복습 ' +
+                a +
+                "문제 · 테스트 " +
+                b +
+                '문제"><b>' +
+                (a + b) +
+                '</b><div style="background:#a4d7c8;border-radius:5px 5px 0 0;height:' +
+                (a * 170) / max +
+                'px"></div><div style="background:#426593;height:' +
+                (b * 170) / max +
+                'px"></div><label>' +
+                (range
+                  ? ["11/17", "11/22", "11/27", "12/2", "12/7", "12/12"][i]
+                  : "12/" + (10 + i)) +
+                "</label></div>",
+            )
+            .join("") +
+          '</div><div class="row legend wrap">' +
+          ["복습", "테스트"]
+            .map(
+              (s, i) =>
+                '<span><i class="dot" style="background:' +
+                (i ? "#426593" : "#a4d7c8") +
+                '"></i>' +
+                s +
+                "　<b>" +
+                points.reduce((v, a) => v + a[i], 0) +
+                "</b></span>",
+            )
+            .join("") +
+          '</div><p class="notice pad">' +
+          (range ? "5일 단위 · " : "") +
+          "예시 기록 + 제출한 문항 기준 · 재풀이 포함</p></div></div>"
+        );
+      }
+      function attachment(input) {
+        const f = input.files[0];
+        if (!f) return;
+        if (pic) URL.revokeObjectURL(pic);
+        pic = URL.createObjectURL(f);
+        sample = false;
+        answer = $("#answer").value;
+        go("review");
+      }
+      function reset() {
+        if (pic) URL.revokeObjectURL(pic);
+        pic = "";
+        sample = false;
+        answer = "";
+      }
+      function demo() {
+        reset();
+        sample = true;
+        answer = keys[index];
+        go("review");
+      }
+      const types = ["오답 복습 테스트", "킬러 문항 연습", "취약 단원 집중"];
+      const labels = [
+        ["반복 오답", "목적 미달성", "복습 예정"],
+        ["고난도 오답", "고난도 정답", "유사 유형"],
+        ["로그함수", "수열", "삼각함수"],
+      ];
+      const units = [
+        "로그방정식",
+        "등비수열",
+        "지수함수",
+        "삼각함수",
+        "점화식",
+        "로그함수",
+      ];
+      const ratios = [
+        [15, 9, 6],
+        [14, 10, 6],
+        [15, 10, 5],
+      ];
+      function typesView() {
+        return (
+          '<div class="space"><span class="badge">수학</span><h1 class="titleline">어떤 테스트를 볼까?</h1><div class="types">' +
+          types
+            .map(
+              (s, i) =>
+                '<button class="type ' +
+                (i === mode ? "active" : "") +
+                '" onclick="mode=' +
+                i +
+                ';render()" aria-pressed="' +
+                (i === mode) +
+                '"><div class="row between"><span class="ico">' +
+                ["↻", "✦", "◎"][i] +
+                "</span><span>" +
+                (i === mode ? "●" : "○") +
+                "</span></div><h2>" +
+                s +
+                "</h2><small>" +
+                [
+                  "반복해서 틀렸거나 풀이 목적을 놓친 문제",
+                  "풀이 기록이 있는 고난도 문항 중심",
+                  "정답률이 낮은 단원 우선",
+                ][i] +
+                "</small></button>",
+            )
+            .join("") +
+          '</div><div class="card row between wrap"><div><small>AI 자동 선별 · 예시</small><h2>30문항</h2></div>' +
+          btn("문항지 구성하기　→", "set", "main") +
+          "</div></div>"
+        );
+      }
+      function category(i) {
+        return i < ratios[mode][0]
+          ? 0
+          : i < ratios[mode][0] + ratios[mode][1]
+            ? 1
+            : 2;
+      }
+      function unit(i) {
+        return mode === 2
+          ? [5, 1, 3][category(i)]
+          : (i * (mode === 1 ? 5 : 1) + mode) % 6;
+      }
+      function setView() {
+        return (
+          '<div class="space"><div class="row between wrap"><h1>' +
+          types[mode] +
+          "</h1>" +
+          btn("유형 변경", "types") +
+          '</div><div class="card pad"><div class="row between"><h2>AI 선별 결과 예시</h2><span class="badge">30문항</span></div><div class="split">' +
+          ratios[mode]
+            .map(
+              (n, i) =>
+                '<div style="background:' +
+                ["#395d8c", "#79b3a8", "#b4cae5"][i] +
+                ";width:" +
+                (n / 30) * 100 +
+                '%"></div>',
+            )
+            .join("") +
+          '</div><div class="row wrap">' +
+          labels[mode]
+            .map(
+              (s, i) =>
+                '<span><i class="dot" style="background:' +
+                ["#395d8c", "#79b3a8", "#b4cae5"][i] +
+                '"></i> ' +
+                s +
+                "　<b>" +
+                ratios[mode][i] +
+                "</b></span>",
+            )
+            .join("") +
+          '</div></div><div class="row between pad"><h2>선별 문항</h2><button class="main" onclick="pg=0;go(\'paper\')">문항지 미리보기　→</button></div><div class="card pad" style="max-height:410px;overflow:auto">' +
+          Array.from(
+            { length: 30 },
+            (_, i) =>
+              '<div class="list"><small>' +
+              String(i + 1).padStart(2, "0") +
+              "</small><b>" +
+              units[unit(i)] +
+              "</b><span>문제집 " +
+              ["A", "B", "C"][i % 3] +
+              "　·　" +
+              (142 + i * 7 + mode * 3) +
+              '번</span><small class="tag center">' +
+              labels[mode][category(i)] +
+              "</small></div>",
+          ).join("") +
+          "</div></div>"
+        );
+      }
+      function q(i) {
+        let n = i + 2;
+        return [
+          "방정식 log<sub>2</sub>(x − " +
+            (n - 1) +
+            ") + log<sub>2</sub>(x − " +
+            (n + 1) +
+            ") = 3 의 실근을 구하시오.",
+          "첫째항이 " +
+            n +
+            ", 공비가 3인 등비수열의 첫째항부터 제4항까지의 합을 구하시오.",
+          "두 함수 y = 2ˣ, y = " +
+            Math.pow(2, (i % 8) + 2) +
+            " 의 그래프가 만나는 점의 x좌표를 구하시오.",
+          "함수 y = " + n + " sin x + 2 의 최댓값을 구하시오.",
+          "a₁ = " + n + ", aₙ₊₁ = 2aₙ + 1 일 때 a₄의 값을 구하시오.",
+          "함수 y = log<sub>2</sub>(x − " +
+            n +
+            ") 의 그래프가 x축과 만나는 점의 x좌표를 구하시오.",
+        ][unit(i)];
+      }
+      function paper() {
+        return (
+          '<div class="row between wrap">' +
+          btn("‹ 선별 결과", "set") +
+          "<b>" +
+          types[mode] +
+          '　·　30문항</b><span class="tag">한글 문서 시안</span></div><div class="paper"><h2 class="center">수학 영역</h2><div class="two">' +
+          [0, 1, 2, 3]
+            .map((k) => {
+              let i = pg * 4 + k;
+              return (
+                '<div class="question">' +
+                (i < 30
+                  ? "<strong>" +
+                    String(i + 1).padStart(2, "0") +
+                    ".</strong>" +
+                    q(i)
+                  : "") +
+                "</div>"
+              );
+            })
+            .join("") +
+          "</div></div><footer><button " +
+          (!pg ? "disabled" : "") +
+          ' onclick="pg--;render()">‹ 이전</button><b>' +
+          (pg + 1) +
+          " / 8</b><button " +
+          (pg === 7 ? "disabled" : "") +
+          ' onclick="pg++;render()">다음 ›</button></footer>'
+        );
+      }
+      function header() {
+        const home = view === "home",
+          tab = ["record", "check", "edit"].includes(view)
+            ? 0
+            : ["library", "detail", "folder"].includes(view)
+              ? 1
+              : ["types", "set", "paper"].includes(view)
+                ? 3
+                : 2;
+        return `<main><header><h1>아카이브</h1>
+<div class="tabs">${["학습 통계", "문제 등록", "보관함", "복습 " + (5 - index), "문항지"].map((v, i) => btn(v, ["home", "record", "library", "review", "types"][i], i === (home ? 0 : tab + 1) ? "active" : "")).join("")}</div>
+${home ? '<div class="row">' + [7, 30].map((n, i) => '<button aria-pressed="' + (range === i) + '" class="' + (range === i ? "soft" : "quiet") + '" onclick="range=' + i + ';render()">최근 ' + n + "일</button>").join("") + "</div>" : btn("복습 주기", "interval", "quiet")}</header>
+<p class="preview-note">미리보기 · 통계와 AI 결과는 예시예요. 등록한 문제는 새로고침하면 사라져요.</p>`;
+      }
+      let photo = "",
+        goal = "",
+        source = "문제집 A · 142번",
+        unitName = "지수함수와 로그함수",
+        course = "대수",
+        draft = "",
+        uploaded = false,
+        chosen = 0,
+        folders = ["대수", "미적분Ⅰ", "확률과 통계", "기하"],
+        folder = "대수",
+        query = "",
+        editing = false;
+      const esc = (v) =>
+        String(v)
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;")
+          .replaceAll('"', "&quot;");
+      const courses = [
+        "대수",
+        "대수",
+        "대수",
+        "대수",
+        "대수",
+        "대수",
+        "미적분Ⅰ",
+        "확률과 통계",
+        "기하",
+      ];
+      const titles = [
+        "로그방정식의 해",
+        "등비수열의 합",
+        "지수함수의 교점",
+        "삼각함수의 최댓값",
+        "수열의 귀납적 정의",
+        "로그함수의 그래프",
+        "접선의 기울기",
+        "조건부확률",
+        "벡터의 내적",
+      ];
+      const qs = [
+        ...question,
+        "함수 y = log₂(x − 3)의 그래프가 x축과 만나는 점의 x좌표를 구하시오.",
+        "곡선 y = x² 위의 점 (2, 4)에서의 접선의 기울기를 구하시오.",
+        "공정한 주사위를 한 번 던져 짝수가 나왔을 때, 4 이상일 확률을 구하시오.",
+        "두 벡터 (1, 2), (3, −1)의 내적을 구하시오.",
+      ];
+      const records = titles.map((title, i) => ({
+        title,
+        course: courses[i],
+        unit: [
+          "지수함수와 로그함수",
+          "수열",
+          "지수함수와 로그함수",
+          "삼각함수",
+          "수열",
+          "지수함수와 로그함수",
+          "미분",
+          "확률",
+          "평면벡터",
+        ][i],
+        src: "문제집 A · " + (142 + 7 * i) + "번",
+        q: qs[i],
+        goal:
+          goals[i] ||
+          [
+            "평행이동의 방향 확인하기",
+            "도함수에 x좌표 대입하기",
+            "조건을 만족하는 경우만 세기",
+            "각 성분끼리 곱한 뒤 더하기",
+          ][i - 5],
+        when: i < 2 ? "오늘" : "12. " + (16 + i),
+      }));
+      function useSample() {
+        if (photo && photo !== "sample") URL.revokeObjectURL(photo);
+        photo = "sample";
+        goal = goals[0];
+        source = "문제집 A · 142번";
+        course = "대수";
+        unitName = "지수함수와 로그함수";
+        draft = question[0];
+        go("record");
+      }
+      function scan(url) {
+        return url === "sample"
+          ? `<div class="scan"><em>0142 <span class="mark">진수 조건!</span></em>${question[0]}<div class="hand">(x − 1)(x − 3) = 8<br>x² − 4x − 5 = 0<br>x = −1, 5</div></div>`
+          : `<img class="picBox" src="${url}" alt="내가 선택한 문제 원본">`;
+      }
+      function choosePic(el) {
+        if (!el.files[0]) return;
+        if (photo && photo !== "sample") URL.revokeObjectURL(photo);
+        photo = URL.createObjectURL(el.files[0]);
+        draft = "";
+        source = "";
+        render();
+      }
+      function record() {
+        return `<div class="capture xcenter"><div class="intro">${photo ? scan(photo) : '<div class="pile"><div class="noteicon">x²</div></div><h1>수학 아카이브</h1>'}<div class="row">${photo ? '<button class="quiet" onclick="URL.revokeObjectURL(photo);photo=\'\';render()">사진 지우기</button>' : '<button class="quiet" onclick="useSample()">예시 문제로 시작　›</button>'}</div></div><div class="compose"><label for="goal">기록 목적</label><textarea id="goal" rows="2" placeholder="다음 풀이에서 무엇을 확인할까?" oninput="goal=this.value">${esc(goal)}</textarea><div class="row between"><label class="upload"><input type="file" accept="image/*" onchange="choosePic(this)">＋　${photo ? "사진 변경" : "사진 추가"}</label><button class="main" onclick="startCheck()">문제 정리　→</button></div><div id="msg" role="status"></div></div><small class="notice center">사진은 브라우저에서만 열려요. AI 변환은 예시 문제로 체험할 수 있어요.</small></div>`;
+      }
+      function startCheck() {
+        if (!photo || !goal.trim())
+          return ($("#msg").textContent = "사진과 기록 목적을 입력해 주세요.");
+        editing = photo !== "sample";
+        go("check");
+      }
+      function check() {
+        return `<div class="row between topline"><h2>문제 확인</h2>${btn("‹ 사진으로", "record", "quiet")}</div><div class="two"><div class="card"><h3>원본 사진</h3>${scan(photo)}</div><div class="card"><div class="row between"><h3>${photo === "sample" ? "AI 문항 변환 예시" : "문항 입력"}</h3><button class="soft" onclick="editing=!editing;render()">${editing ? "미리보기" : "수정"}</button></div>${editing ? `<textarea class="input pad" rows="7" placeholder="직접 찍은 사진은 문제를 입력해 미리 볼 수 있어요." oninput="draft=esc(this.value).replaceAll('\\n','<br>')">${esc(plain(draft))}</textarea>` : `<div class="question clean"><b>01.</b>${draft}</div>`}</div></div><div class="fields"><label><span class="formlabel">과목 폴더</span><select onchange="course=this.value">${folders.map((s) => `<option ${s === course ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></label><label><span class="formlabel">단원</span><input class="input" value="${esc(unitName)}" oninput="unitName=this.value"></label><label><span class="formlabel">출처</span><input class="input" placeholder="교재 · 문항 번호" value="${esc(source)}" oninput="source=this.value"></label></div><label class="formlabel" for="purpose">기록 목적</label><input class="input" id="purpose" value="${esc(goal)}" oninput="goal=this.value"><footer><small id="msg">시안에서 저장한 내용은 새로고침하면 사라져요.</small><button class="main" onclick="saveProblem()">보관함에 저장</button></footer>`;
+      }
+      function plain(s) {
+        const d = document.createElement("div");
+        d.innerHTML = s
+          .replaceAll("<br>", "\n")
+          .replaceAll("<sub>2</sub>", "₂");
+        return d.textContent;
+      }
+      function saveProblem() {
+        if (!goal.trim() || !plain(draft).trim() || !unitName.trim())
+          return ($("#msg").textContent =
+            "문항, 단원, 기록 목적을 확인해 주세요.");
+        let r = {
+          title: photo === "sample" ? titles[0] : unitName + " 연습",
+          course,
+          unit: unitName,
+          src: source || "직접 등록",
+          q: draft,
+          goal,
+          when: "내일",
+          photo,
+        };
+        records.unshift(r);
+        folder = course;
+        chosen = 0;
+        query = "";
+        uploaded = true;
+        photo = "";
+        goal = "";
+        go("library");
+      }
+      function list() {
+        return (
+          records
+            .map((r, i) => ({ r, i }))
+            .filter(
+              ({ r }) =>
+                (folder === "전체 문제" || r.course === folder) &&
+                [r.title, r.unit, r.src, r.goal].join(" ").includes(query),
+            )
+            .map(
+              ({ r, i }, j) =>
+                `<button class="librow" onclick="chosen=${i};go('detail')"><span>${String(j + 1).padStart(2, "0")}</span><b>${esc(r.title)}</b><span>${esc(r.unit)}</span><span class="${r.when === "오늘" ? "due" : ""}">${r.when}</span><span>›</span></button>`,
+            )
+            .join("") || '<p class="pad muted">문제가 없어요.</p>'
+        );
+      }
+      function library() {
+        return `<div class="row between topline"><h2>보관함</h2><div class="row">${btn("＋ 새 폴더", "folder") + btn("문항지 제작", "types", "main")}</div></div><div class="splitview"><div class="card folders"><h3>수학</h3>${["전체 문제", ...folders].map((s, i) => `<button class="${s === folder ? "selected" : ""}" onclick="folder=${i ? "folders[" + (i - 1) + "]" : "'전체 문제'"};query='';render()">${esc(s)} <small>${i ? records.filter((r) => r.course === s).length : records.length}</small></button>`).join("")}</div><div class="card"><div class="row between topline"><h2>${esc(folder)}</h2><input type="search" placeholder="문제 검색" class="input filter" value="${esc(query)}" oninput="query=this.value;document.getElementById('rows').innerHTML=list()"></div><div class="librow head"><span></span><span>문항</span><span>단원</span><span>다음 복습</span><span></span></div><div id="rows">${list()}</div></div></div>`;
+      }
+      function newFolder() {
+        return `<div class="space card" style="max-width:500px"><h2>새 폴더</h2><label class="formlabel pad">수학</label><input class="input" id="new" maxlength="24" placeholder="폴더 이름"><footer>${btn("취소", "library")}<button class="main" onclick="addFolder()">만들기</button></footer><p id="msg"></p></div>`;
+      }
+      function addFolder() {
+        let n = $("#new").value.trim();
+        if (!n || ["전체 문제", ...folders].includes(n))
+          return ($("#msg").textContent = "새 이름을 입력해 주세요.");
+        folders.push(n);
+        folder = n;
+        query = "";
+        go("library");
+      }
+      function detail() {
+        let r = records[chosen];
+        return `<div class="row between topline"><h2>${esc(r.title)}</h2>${btn("‹ 보관함", "library", "quiet")}</div><div class="two"><div class="card"><div class="question clean"><b>01.</b>${r.q}</div><small>${esc(r.src)}</small>${r.photo ? '<details class="pad"><summary>원본 사진</summary>' + scan(r.photo) + "</details>" : ""}</div><div class="card"><div class="sub">수학　/　${esc(r.course)}　/　${esc(r.unit)}</div><div class="hint pad"><small>기록 목적</small><p>${esc(r.goal)}</p></div><h3 class="pad">복습 기록</h3><div class="row between pad"><span>${r.photo ? "첫 기록" : "지난 풀이"}</span><b>${r.photo ? "저장 완료" : "정답 · 목적 미달성"}</b></div><div class="row between pad"><span>다음 복습</span><b>${r.when}</b></div></div></div><footer>${btn("문항지 제작", "types") + btn("오늘의 복습　→", "review", "main")}</footer>`;
+      }
+
+      let attempts = [],
+        intervals = [1, 3, 7, 14, 30],
+        daily = 5;
+      function interval() {
+        return `<div class="space card" style="max-width:580px"><h2>복습 주기</h2><div class="row between pad"><h3>하루 문항 수</h3><b>5문제</b></div><h3 class="pad">목적 달성 시 복습 간격</h3><div class="time">${intervals.map((n) => "<b>" + n + "일</b>").join("")}</div><div class="row between"><span>오답 · 목적 미달성</span><b>다음 날</b></div><div class="row between pad"><span>판단 보류</span><b>재촬영 후 판정</b></div><footer>${btn("‹ 오늘의 복습", "review", "soft")}</footer></div>`;
+      }
+      function progress() {
+        return `<div class="row between"><h2>오늘의 복습</h2><b>0${index + 1}　/　05</b></div><div class="progress">${keys.map((_, i) => '<i class="' + (i <= index ? "on" : "") + '"></i>').join("")}</div><div class="card question review"><strong>0${index + 1}.</strong>${question[index]}</div>`;
+      }
+      function rework() {
+        if (index >= 5) return finished();
+        let miss = view === "miss",
+          hold = view === "unclear",
+          bad = view === "wrong",
+          done = ["result", "miss", "wrong"].includes(view);
+        let failed = [
+          "(x − 1)(x − 3) = 8<br>x = −1, 5<br>∴ x = 5",
+          "2 + 6 + 18 + 54 = 80",
+          "x = 3",
+          "3 + 2 = 5",
+          "a₄ = 15",
+        ][index];
+        let evidence = [
+          "두 로그를 먼저 합친 뒤 −1을 제외했지만, 첫 줄에 x > 3이라는 조건이 없어.",
+          "네 항을 직접 더했지만 n = 4를 따로 표시하지 않았어.",
+          "8을 2³으로 바꾸는 단계가 보이지 않아.",
+          "사인 함수의 범위를 먼저 적는 단계가 없어.",
+          "중간 항을 계산한 과정이 생략됐어.",
+        ][index];
+        if (done)
+          return `<section class="space">${progress()}<div class="two"><div class="card"><div class="row between"><h3>손풀이 예시</h3><span class="${bad ? "tag warning" : "badge"}">${bad ? "오답" : "정답"}　${keys[index]}</span></div><div class="hand pad">${miss ? failed : bad ? solutions[index] + "<br>답안 기입　" + esc(answer) : solutions[index]}</div></div><div class="card"><div class="row between"><h3>AI 풀이 분석</h3><span class="${miss ? "tag warning" : "badge"}">${miss ? "목적 미달성" : "목적 달성"}</span></div><div class="pad"><small>기록 목적</small><p class="purpose"><b>${goals[index]}</b></p></div><div class="proof">${miss ? evidence : proof[index] + (bad ? " 풀이와 마지막에 기입한 답이 달라." : "")}</div></div></div><footer><div>다음 복습　<b>${miss || bad ? "내일" : "3일 후"}</b></div><button class="main" onclick="advance()">${index === 4 ? "복습 마치기" : "다음 문제　→"}</button></footer></section>`;
+        return `<section class="space">${progress()}${hold ? '<div class="note warning pad"><b>판단 보류</b>　풀이 첫 줄이 잘렸어요. 사진을 다시 올려 주세요.</div>' : ""}<div class="two"><div class="card"><h3>내 답</h3><input class="answer" id="answer" placeholder="답 입력" value="${esc(answer)}" oninput="answer=this.value"><div class="row wrap"><button class="soft" onclick="demo()">예시 손풀이</button><button class="quiet" onclick="reset();go(&quot;unclear&quot;)">잘린 사진 예시</button>${index === 0 ? '<button class="quiet" onclick="alternate()">다른 풀이 예시</button>' : ""}</div></div><div class="card"><div class="row between"><h3>손풀이</h3>${pic || sample ? '<button class="tiny" onclick="reset();go(\'review\')">지우기</button>' : ""}</div><label class="upload"><input type="file" accept="image/*" onchange="attachment(this)">${pic ? '<img src="' + pic + '" alt="선택한 손풀이">' : sample ? '<div class="hand">' + (sample === 2 ? failed : solutions[index]) + "</div>" : "<b>＋　손풀이 사진 추가</b><small>사진 촬영 · 파일 선택</small>"}</label></div></div><footer><small>${pic ? "내 사진은 전송되지 않아요. 예시 손풀이로 판정을 체험해 보세요." : "AI 판정은 예시 풀이로만 제공돼요."}</small><button class="main" onclick="submitReview()">${pic ? "예시 풀이로 전환" : "풀이 제출　→"}</button></footer><div id="msg" class="notice"></div></section>`;
+      }
+      function alternate() {
+        demo();
+        sample = 2;
+        render();
+      }
+      function submitReview() {
+        if (pic) {
+          demo();
+          return;
+        }
+        if (!sample || !answer.trim())
+          return ($("#msg").textContent =
+            "예시 손풀이를 선택하고 답을 입력해 주세요.");
+        if (answer.trim() !== keys[index]) {
+          if (sample === 2)
+            return ($("#msg").textContent =
+              "다른 풀이 예시는 답을 5로 입력해 주세요.");
+          go("wrong");
+          return;
+        }
+        go(sample === 2 ? "miss" : "result");
+      }
+      function advance() {
+        attempts.push({
+          correct: view !== "wrong",
+          achieved: view === "result",
+        });
+        index++;
+        reset();
+        go(index === 5 ? "finish" : "review");
+      }
+      function finished() {
+        return `<section class="space"><div class="hero"><small>오늘의 복습</small><b>5문제 완료</b></div><div class="metrics">${[
+          ["정답", attempts.filter((a) => a.correct).length],
+          ["목적 달성", attempts.filter((a) => a.achieved).length],
+          [
+            "내일 다시 풀기",
+            attempts.filter((a) => !a.correct || !a.achieved).length,
+          ],
+        ]
+          .map(
+            ([s, n]) =>
+              '<div class="card"><small>' +
+              s +
+              '</small><div><b class="big">' +
+              n +
+              "</b>문제</div></div>",
+          )
+          .join(
+            "",
+          )}</div><footer><button class="quiet" onclick="index=0;attempts=[];go('review')">다시 연습하기</button>${btn("학습 통계 보기　→", "home", "main")}</footer></section>`;
+      }
+      function render() {
+        let body = (
+          {
+            home,
+            record,
+            check,
+            library,
+            folder: newFolder,
+            detail,
+            interval,
+            types: typesView,
+            set: setView,
+            paper,
+            finish: finished,
+          }[view] || rework
+        )();
+        $("#app").innerHTML = header() + body + "</main>";
+      }
+      render();
+    </script>
+  </body>
+</html>

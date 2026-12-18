@@ -1,3 +1,7 @@
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createHash } from "node:crypto";
+import archiveImages from "./tools/archive-images.js";
 import { defineConfig } from 'vite';
 import { parse } from 'dotenv';
 import { execFile } from 'node:child_process';
@@ -98,14 +102,18 @@ function publicSync(mode) {
 export default defineConfig(({ mode, command, isPreview }) => {
   return {
     envPrefix: [],
+    // Keep the dependency cache outside the synced OneDrive checkout.
+    cacheDir: join(tmpdir(), "lean-vite-" + createHash("sha256")
+      .update(fileURLToPath(new URL(".", import.meta.url))).digest("hex").slice(0, 16)),
     // A static build must not contain the monitor client, even if NODE_ENV is overridden.
     define: { __LEAN_LOCAL_DASHBOARD__: JSON.stringify(command === 'serve' && !isPreview) },
     server: {
       host: '127.0.0.1',
       // Do not let workspace-root discovery make adjacent applications readable.
-      fs: { allow: [fileURLToPath(new URL('.', import.meta.url))] },
+      watch: { ignored: ['**/images/**'] },
+      fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/images/**'], allow: [fileURLToPath(new URL('.', import.meta.url))] },
     },
     preview: { host: '127.0.0.1' },
-    plugins: [publicSync(mode), localHwpx(process.env.LEAN_HWPX_PYTHON), workspaceDashboard()],
+    plugins: [archiveImages(), publicSync(mode), localHwpx(process.env.LEAN_HWPX_PYTHON), workspaceDashboard()],
   };
 });

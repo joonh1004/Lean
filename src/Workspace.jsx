@@ -1,3 +1,4 @@
+import Archive from "./Archive.jsx";
 import { memberName } from "./workspaceStorage.js";
 import { AccountButton } from "./Login.jsx";
 import StudySchedule from "./StudySchedule";
@@ -21,7 +22,8 @@ import RelationChoices from "./RelationChoices";
 import { linkResource, unlinkResource } from "./repository";
 import { useEditorSession } from "./useEditorSession.js";
 import "./editor.css";
-export default function Workspace({ isAdmin, sampleTasks, sampleEvents, problemSave }) {
+export default function Workspace({ client, owner, isAdmin, sampleTasks, sampleEvents, problemSave }) {
+  const [archiveOpened, setArchiveOpened] = useState(false);
   const sampleView = isAdmin &&
     new URLSearchParams(location.search).get("view") === "calendar-sample";
   const [view, setView] = useState(sampleView ? "calendar" : "today"),
@@ -208,7 +210,7 @@ export default function Workspace({ isAdmin, sampleTasks, sampleEvents, problemS
   const addDate =
     selected ||
     days.find((day) => Number(day.slice(5, 7)) === month.getMonth() + 1);
-  const stamp = records.some((r) => r.isSample) ? "샘플 포함" : "브라우저 저장";
+  const stamp = records.some((r) => r.isSample) ? "샘플 포함" : null;
   function row(item, context) {
     return (
       <div
@@ -304,7 +306,7 @@ export default function Workspace({ isAdmin, sampleTasks, sampleEvents, problemS
           j<span>·</span>
         </a>
         <div className="workspace-name">
-          {memberName}<span>WORKSPACE</span>
+          {memberName}
         </div>
         <nav aria-label="주 메뉴">
           <button
@@ -354,6 +356,19 @@ export default function Workspace({ isAdmin, sampleTasks, sampleEvents, problemS
               저장소
             </button>
             <button
+              className={view === "archive" ? "nav-current" : "nav-item"}
+              aria-current={view === "archive" ? "page" : undefined}
+              disabled={!!problemSave.pending}
+              onClick={() => {
+                if (problemSave.isPending()) return;
+                setArchiveOpened(true);
+                setDetail(false);
+                setView("archive");
+              }}
+            >
+              아카이브
+            </button>
+            <button
               className={view === "quotes" ? "nav-current" : "nav-item"}
               aria-current={view === "quotes" ? "page" : undefined}
               disabled={!!problemSave.pending}
@@ -382,7 +397,7 @@ export default function Workspace({ isAdmin, sampleTasks, sampleEvents, problemS
         <div className="sidebar-bottom">
           <AccountButton className="avatar" />
           <span>
-            {memberName}<small>Personal space</small>
+            {memberName}
           </span>
         </div>
       </aside>
@@ -395,7 +410,12 @@ export default function Workspace({ isAdmin, sampleTasks, sampleEvents, problemS
             )}
           </p>
         )}
-        {view === "study" ? (
+        {isAdmin && archiveOpened && (
+          <section hidden={view !== "archive"} aria-label="수학 아카이브">
+            <Archive client={client} owner={owner} />
+          </section>
+        )}
+        {isAdmin && view === "archive" ? null : view === "study" ? (
           <StudySchedule />
         ) : isAdmin && view === "quotes" ? (
           <QuoteLibrary />
@@ -410,7 +430,7 @@ export default function Workspace({ isAdmin, sampleTasks, sampleEvents, problemS
                 </h1>
                 <time dateTime={today}>{today.replaceAll("-", ". ")}</time>
               </div>
-              <span className="sample">{stamp}</span>
+              {stamp && <span className="sample">{stamp}</span>}
             </header>
             <StudySchedule onOpen={() => setView("study")} />
             <div className="today-columns">
@@ -465,7 +485,7 @@ export default function Workspace({ isAdmin, sampleTasks, sampleEvents, problemS
                 <h2>
                   {month.getFullYear()}년 {month.getMonth() + 1}월
                 </h2>
-                <span className="sample">{stamp}</span>
+                {stamp && <span className="sample">{stamp}</span>}
                 <button aria-label="이전 달" onClick={() => move(-1)}>
                   ‹
                 </button>

@@ -213,7 +213,6 @@ function QuoteGate({
                 id="quote-input"
                 ref={field}
                 value={input}
-                aria-describedby="quote-hint"
                 disabled={!!pending}
                 onChange={updateInput}
                 onKeyDown={(e) => {
@@ -236,7 +235,6 @@ function QuoteGate({
                 }}
               />
               <div className="quote-actions">
-                <span id="quote-hint">위 문구를 그대로 입력</span>
                 <button
                   className="primary"
                   type="submit"
@@ -255,17 +253,15 @@ function QuoteGate({
             }}
           >
             <h1>첫 문구</h1>
-            <p>문구를 추가해 주세요.</p>
-            <label htmlFor="first-quote">문구</label>
             <textarea
               id="first-quote"
+              aria-label="문구"
               ref={field}
               value={input}
               disabled={!!pending}
               onChange={updateInput}
             />
             <div className="quote-actions">
-              <span />
               <button className="primary" disabled={!!pending || !input.trim()}>
                 저장
               </button>

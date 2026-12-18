@@ -175,7 +175,7 @@ for (const width of [1440, 1280])
     await shot("empty-list");
     await page.getByRole("button", { name: "문구 입력으로" }).click();
     await expect(
-      page.getByText("문구를 추가해 주세요.", { exact: true }),
+      page.getByRole("heading", { name: "첫 문구", exact: true }),
     ).toBeVisible();
     await shot("empty-gate");
     await page

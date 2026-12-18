@@ -228,7 +228,7 @@ export default function SyncPanel({ problemSave, children }) {
       if (problemSave.isPending() || working.current) return;
       setError("");
       profile.current?.showModal();
-    }}>{children(verified.admin)}</AccountContext.Provider> :
+    }}>{children(verified.admin, client.current, verified.id)}</AccountContext.Provider> :
       <Login notice={issue ? auto : "저장된 기록을 확인하고 있어요…"}>
         {issue && <button onClick={open}>계정 관리 및 동기화</button>}
       </Login>}
@@ -237,7 +237,6 @@ export default function SyncPanel({ problemSave, children }) {
       onCancel={event => { if (working.current) event.preventDefault(); }}>
       <header><h2 id="sync-title">기기 동기화</h2>
         <button type="button" disabled={busy} onClick={() => dialog.current.close()}>닫기</button></header>
-      <p>창을 닫으면 저장된 기록과 시간표가 자동으로 동기화돼요.</p>
       <p>로그아웃해도 이 브라우저에 저장된 기록은 남아요.</p>
             <p>계정: {memberName}</p>
             <div className="sync-actions">

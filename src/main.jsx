@@ -77,8 +77,8 @@ function App() {
   const problemSave = { pending, isPending: entry.isPending, run: entry.run, failedDraft };
   return (
     <SyncPanel problemSave={problemSave}>
-      {(isAdmin) => {
-        const workspace = <Workspace isAdmin={isAdmin}
+      {(isAdmin, client, owner) => {
+        const workspace = <Workspace client={client} owner={owner} isAdmin={isAdmin}
           sampleTasks={initialTasks} sampleEvents={events} problemSave={problemSave} />;
         return isAdmin ? (
           <DailyEntry entry={entry} session={session} pending={pending}>

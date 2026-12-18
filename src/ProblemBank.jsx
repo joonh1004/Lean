@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { getProblem, inside, listProblems, overlaps, renderPreview, reviewGate, saveProblem, unconfiguredProvider } from './problemBank.js';
+import { getProblem, inside, listProblems, overlaps, renderPreview, reviewGate, saveProblem } from './problemBank.js';
 import './problem-bank.css';
 
 const fields = [['x', 'X'], ['y', 'Y'], ['w', '너비'], ['h', '높이']];
@@ -43,7 +43,6 @@ export default function ProblemBank({ problemSave }) {
   const [status, setStatus] = useState('');
   const drag = useRef(null);
   const mounted = useRef(false);
-  const provider = unconfiguredProvider;
   const originalUrl = useBlobUrl(source?.file);
   const preview = rendered?.revision === revision ? rendered.blob : null;
   const previewUrl = useBlobUrl(preview);
@@ -214,8 +213,6 @@ export default function ProblemBank({ problemSave }) {
   const subjects = [...new Set(entries.map(item => item.subject))].sort((a, b) => a.localeCompare(b, 'ko'));
   return <section className="problem-bank" aria-labelledby="problem-bank-heading">
     <h2 id="problem-bank-heading">문제은행</h2>
-    <p>문제 이미지를 가져와 여백과 표식을 정리하고 과목별로 저장하세요. 원본은 그대로 보관해요.</p>
-    <p className="pb-note">{provider.name} 실시간 연동 미설정 · 이미지 편집과 HWPX 변환은 로컬에서만 수행해요. 자동 동기화에 로그인하면 저장한 문제의 원본과 정리 이미지가 전송돼요.</p>
     <label>문제 이미지 <input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={importImage} /></label>
     {error && <p role="alert" className="field-error">{error}</p>}
     {(pending || status) && <p role="status">{pending || status}</p>}
@@ -226,7 +223,7 @@ export default function ProblemBank({ problemSave }) {
         <label>과목 <input value={subject} maxLength={50} onChange={e => setSubject(e.target.value)} /></label>
       </div>
       <div className="pb-pair">
-        <figure><figcaption>원본 · {source.full.w} × {source.full.h} px</figcaption>
+        <figure><figcaption>원본 · {source.full.w} × {source.full.h} px · 드래그로 선택</figcaption>
           <div className="pb-source" onPointerDown={e => {
             if (e.button !== 0 || busy) return;
             e.currentTarget.setPointerCapture(e.pointerId);
@@ -241,7 +238,6 @@ export default function ProblemBank({ problemSave }) {
           {preview && previewUrl ? <img src={previewUrl} alt="정리 미리보기" /> : <p>미리보기 생성 중</p>}
         </figure>
       </div>
-      <p>원본에서 드래그하거나 좌표를 입력하세요. 자르기는 선택한 사각형만 남겨요. 제거는 흰 배경 위에서 인쇄와 겹치지 않는 표식에만 사용하세요.</p>
       <div className="pb-row pb-coords">{fields.map(([key, label]) => <label key={key}>{`영역 ${label}`}
         <input type="number" min={key === 'w' || key === 'h' ? 1 : 0} step="1" value={rect[key] ?? ''} onChange={e => setRect({ ...rect, [key]: e.target.value })} />
       </label>)}</div>
@@ -253,9 +249,9 @@ export default function ProblemBank({ problemSave }) {
       </div>
       <div className="pb-review">
         <h3>저장 전 검토</h3>
-        <p>{gate.automatic ? '이 미리보기를 뒷받침하는 자동 판정 근거가 있어요.' : `검토 필요 · 자동 판정 근거 없음 (현재 미리보기 전체: ${position(edits.crop)})`}</p>
+        <p>{gate.automatic ? '자동 판정 완료' : `검토 범위 · ${position(edits.crop)}`}</p>
         {Boolean(edits.kept.length || edits.marks.length) && <ul>
-          {edits.kept.map((r, i) => <li key={`keep${i}`}>인쇄와 겹치거나 표식인지 불확실: 원본 유지 · {position(r)}</li>)}
+          {edits.kept.map((r, i) => <li key={`keep${i}`}>원본 유지 · {position(r)}</li>)}
           {edits.marks.map((r, i) => <li key={`mask${i}`}>수동 표식 제거 · {position(r)}</li>)}
         </ul>}
         <div className="pb-row"><label>정답 표시 상태 <select value={answerStatus} onChange={e => {
@@ -267,7 +263,7 @@ export default function ProblemBank({ problemSave }) {
         <div className="pb-row">
           {!gate.automatic && <button disabled={!preview || !previewUrl || approval === revision} onClick={() => setApproval(revision)}>현재 미리보기 승인</button>}
           {approval === revision && <span>현재 버전 승인됨</span>}
-          <button className="pb-primary" disabled={!canSave} onClick={save}>최종 저장</button>
+          <button className="pb-primary" title="동기화 시 원본과 정리 이미지 전송" disabled={!canSave} onClick={save}>최종 저장</button>
         </div>
       </div>
     </fieldset>}
@@ -328,7 +324,7 @@ function SavedProblem({ entry }) {
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 30000);
     } catch {
-      setError('HWPX를 만들지 못했어요. 로컬 미리보기 서버의 LEAN_HWPX_PYTHON 설정을 확인해 주세요. 정리 이미지는 계속 다운로드할 수 있어요.');
+      setError('HWPX를 만들지 못했어요. LEAN_HWPX_PYTHON 설정을 확인해 주세요.');
     } finally { setExporting(false); }
   }
   return <article className="pb-saved">
@@ -344,9 +340,9 @@ function SavedProblem({ entry }) {
       {cleaned && <a href={cleaned} download={`${filename}.png`}>정리 이미지 다운로드</a>}
       <button disabled={!endpoint || capability !== 'ready' || exporting} onClick={downloadHwpx}>HWPX 다운로드</button>
     </div>
-    {!endpoint ? <p className="pb-note">HWPX는 이 PC의 로컬 Vite 서버(http://127.0.0.1)에서만 변환하고 다운로드할 수 있어요.</p>
-      : capability === 'checking' ? <p className="pb-note">로컬 HWPX 변환기를 확인하고 있어요.</p>
-      : capability === 'unavailable' ? <p className="pb-note">로컬 HWPX 변환기를 사용할 수 없어요. Vite 서버의 LEAN_HWPX_PYTHON 설정을 확인해 주세요. 이미지 다운로드는 계속 사용할 수 있어요.</p>
+    {!endpoint ? <p className="pb-note">HWPX는 이 PC의 로컬 서버에서만 지원돼요.</p>
+      : capability === 'checking' ? <p className="pb-note">HWPX 변환기 확인 중</p>
+      : capability === 'unavailable' ? <p className="pb-note">로컬 HWPX 변환기를 사용할 수 없어요.</p>
       : null}
     {error && <p role="alert" className="field-error">{error}</p>}
   </article>;

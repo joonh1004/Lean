@@ -229,13 +229,10 @@ function Pulse({ event }) {
   );
 }
 
-function PanelHeading({ index, id, label, children }) {
+function PanelHeading({ id, label, children }) {
   return (
     <header className="panel-heading">
-      <div>
-        <p className="section-index">{index}</p>
-        <h3 id={id}>{label}</h3>
-      </div>
+      <h3 id={id}>{label}</h3>
       {children}
     </header>
   );
@@ -244,13 +241,7 @@ function PanelHeading({ index, id, label, children }) {
 function History({ history }) {
   return (
     <section className="panel timeline" aria-labelledby="lean-monitor-history">
-      <PanelHeading
-        index="02 / 전달 흐름"
-        id="lean-monitor-history"
-        label="인계 기록"
-      >
-        <span className="sort-note">최신순</span>
-      </PanelHeading>
+      <PanelHeading id="lean-monitor-history" label="인계 기록" />
       <div
         className="history-window"
         role="region"
@@ -275,7 +266,6 @@ function History({ history }) {
                       {format(event.at, timeFormat)}
                     </time>
                   </div>
-                  <p className="event-label">Room assignment</p>
                 </div>
               </li>
             ))}
@@ -284,7 +274,6 @@ function History({ history }) {
           <p className="empty">표시할 인계 기록이 없습니다.</p>
         )}
       </div>
-      <p className="timeline-foot">인계 방향은 보낸 역할 → 받은 역할입니다.</p>
     </section>
   );
 }
@@ -292,13 +281,7 @@ function History({ history }) {
 function Delegation({ jobs, live }) {
   return (
     <section className="panel jobs-panel" aria-labelledby="lean-monitor-jobs">
-      <PanelHeading
-        index="03 / 별도 실행"
-        id="lean-monitor-jobs"
-        label="백그라운드 작업"
-      >
-        <span className="sort-note">소유자 기준</span>
-      </PanelHeading>
+      <PanelHeading id="lean-monitor-jobs" label="백그라운드 작업" />
       <div className="job-groups">
         {roleEntries.map(([id, role]) => {
           const owned = jobs.filter((job) => job.owner === id);
@@ -315,10 +298,9 @@ function Delegation({ jobs, live }) {
                   {owned.map((job) => (
                     <li key={job.id}>
                       <div className="job-line">
-                        <p className="job-task">Background delegation</p>
+                        <p className="job-task">단계 · {job.stage ?? "—"}</p>
                         <Badge state={live ? stateOf(job.state) : "unknown"} />
                       </div>
-                      <p className="job-stage">단계 · {job.stage ?? "—"}</p>
                       {!live && (
                         <LastObservation record={job} className="last-job" />
                       )}
@@ -376,12 +358,7 @@ export default function LocalWorkspaceMonitor() {
       </header>
       <div className="wrap">
         <div className="page-intro">
-          <div>
-            <p className="intro-kicker">
-              <span aria-hidden="true" /> 작업 관제
-            </p>
-            <h2>작업 흐름</h2>
-          </div>
+          <h2>작업 흐름</h2>
           {connection === "offline" && (
             <p className="offline-note">
               {observedAt
@@ -393,7 +370,6 @@ export default function LocalWorkspaceMonitor() {
         <div className="main-grid">
           <section className="panel flow" aria-labelledby="lean-monitor-flow">
             <PanelHeading
-              index="01 / 작업 노드"
               id="lean-monitor-flow"
               label="역할별 상태"
             >
@@ -434,10 +410,6 @@ export default function LocalWorkspaceMonitor() {
           <History history={history} />
         </div>
         <Delegation jobs={jobs} live={live} />
-        <footer className="footer">
-          <span>워크스페이스 관제</span>
-          <span>관측 시각 · 한국 표준시</span>
-        </footer>
       </div>
     </div>
   );

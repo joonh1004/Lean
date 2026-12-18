@@ -1,0 +1,140 @@
+import { createServer } from "vite";
+import { chromium } from "playwright";
+import assert from "node:assert/strict";
+import plugin from "./archive-images.js";
+import fs from "node:fs";
+const tmp = fs.mkdtempSync((await import("node:os")).tmpdir() + "/lean-qa-");
+console.log(tmp);
+let js;
+const server = await createServer({
+  plugins: [
+    {
+      name: "store",
+      configureServer(s) {
+        plugin().configureServer({
+          middlewares: s.middlewares,
+          config: { root: tmp },
+        });
+      },
+    },
+    {
+      name: "fixture",
+      resolveId(id) {
+        if (id === "/check.jsx")
+          return process.cwd().replaceAll("\\", "/") + id;
+      },
+      load(id) {
+        if (id.endsWith("/check.jsx")) return js;
+      },
+    },
+  ],
+  configFile: false,
+  envFile: false,
+  server: { host: "127.0.0.1", port: 54839 },
+  cacheDir: "node_modules/.archive-test-" + Date.now(),
+  optimizeDeps: {
+    noDiscovery: true,
+    include: [
+      "react",
+      "react-dom",
+      "react-dom/client",
+      "katex",
+      "html-to-image",
+    ],
+  },
+});
+await server.listen();
+const base = server.resolvedUrls.local[0];
+const b = await chromium.launch({ channel: "chrome" });
+try {
+  const p = await b.newPage({ viewport: { width: 1180, height: 920 } });
+  p.setDefaultTimeout(4500);
+  p.on("pageerror", (e) => console.log("error", e.message));
+  p.on("response", (r) => {
+    if (r.status() >= 400) console.log("bad", r.url());
+  });
+  await p.route(base + "check", (r) =>
+    r.fulfill({
+      contentType: "text/html",
+      body: '<!doctype html><style>body{margin:0;background:#f9fbff}</style><section></section><script type="module" src="/check.jsx"></script>',
+    }),
+  );
+  const prompt = "테스트 문항 $2+3$의 값은?";
+  js = `import React from 'react';import {createRoot} from 'react-dom/client';import Archive from './src/Archive.jsx';
+window.saved=[];window.calls=Number(sessionStorage.getItem("calls")||0);window.active=0;window.high=0;window.reviews=[];const q={id:crypto.randomUUID(),created_at:'2026-01-01'};
+const client={functions:{invoke:async(name,opts)=>{const i=++window.calls;sessionStorage.setItem("calls",String(i));window.high=Math.max(window.high,++window.active);await new Promise(r=>setTimeout(r,190));window.active--;if(i===window.fail)return {error:{}};window.sent=opts.body;return {data:{prompt:${JSON.stringify(prompt)},topic:'단원 '+i,answer:['② 3','8',''][i-1]}}}},from(name){if(name==="lean_scan_feedback")return {select(){return this},eq(){return this},order(){return this},range(){return {data:window.reviews}},upsert(x){window.reviews=[{...x,created_at:new Date().toISOString()}];return {}},delete(){window.reviews=[];return this}};return {select(){return this},eq(){return this},order(){return this},range(){return {data:name==="lean_questions"?[{id:"en",subject:"영어",topic:"문법",prompt:"Test",purpose:"",created_at:"2026-01-01"}]:[]}},in(){return {data:[q]}},insert(x){window.saved.push(x);Object.assign(q,x,{id:crypto.randomUUID()});return this},single(){return {data:q}}}}};
+createRoot(document.querySelector('section')).render(<Archive client={client} owner="8f43ed9e-e029-448a-b69f-dfeec4be51ae"/>);`;
+
+  await p.goto(base + "check");
+  const f = p.frameLocator("iframe"),
+    btn = (name) => f.getByRole("button", { name, exact: true });
+  await btn("문제 등록").click();
+  await btn("문제 사진 첨부").waitFor();
+  const paste = async (...colors) =>
+    f.locator("body").evaluate((el, colors) => {
+      const w = el.ownerDocument.defaultView,
+        dt = new w.DataTransfer();
+      for (const color of colors) {
+        const c = w.document.createElement("canvas");
+        c.width = 140;
+        c.height = 90;
+        const x = c.getContext("2d");
+        x.fillStyle = color;
+        x.fillRect(0, 0, 140, 90);
+        const raw = w.atob(c.toDataURL().split(",")[1]);
+        dt.items.add(
+          new w.File(
+            [Uint8Array.from(raw, (x) => x.charCodeAt(0))],
+            color + ".png",
+            { type: "image/png" },
+          ),
+        );
+      }
+      el.dispatchEvent(
+        new w.ClipboardEvent("paste", {
+          clipboardData: dt,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    }, colors);
+  const status = async () =>
+    p.evaluate(() => [window.calls, window.high, window.saved.length]);
+  const wait = async (n) =>
+    f
+      .locator(".sq-pick small[data-state=ready]")
+      .nth(n - 1)
+      .waitFor();
+
+  const reopen = async () => {
+    await p.reload();
+    await btn("문제 등록").click();
+  };
+
+  await paste("red", "green", "blue");
+  await wait(3);
+  const answer = f.locator('input[maxlength="1500"]');
+  const pick = (i) => f.locator(".sq-pick").nth(i).click();
+  assert.equal(await answer.inputValue(), "② 3");
+  await answer.fill("③ 5");
+  await pick(1);
+  assert.equal(await answer.inputValue(), "8");
+  await pick(2);
+  assert.equal(await answer.inputValue(), "");
+  await answer.fill("7");
+  await reopen();
+  await wait(3);
+  await pick(0);
+  assert.equal(await answer.inputValue(), "③ 5");
+  await btn("준비된 3개 저장").click();
+  await f.locator(".archive-library").waitFor({ timeout: 14000 });
+  assert.deepEqual(await p.evaluate(() => window.saved.map((x) => x.answer)), [
+    "③ 5",
+    "8",
+    "7",
+  ]);
+  console.log("answer autofill, editing, persistence, batch save PASS");
+} finally {
+  await b.close();
+  await server.close();
+}

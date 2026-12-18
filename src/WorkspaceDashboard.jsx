@@ -17,15 +17,12 @@ export default function WorkspaceDashboard() {
       <h1 id="workspace-dashboard-heading">작업 대시보드</h1>
       {local ? (
         <Suspense
-          fallback={<p role="status">로컬 대시보드를 확인하는 중입니다.</p>}
+          fallback={<p role="status">불러오는 중…</p>}
         >
           <LocalDashboard />
         </Suspense>
       ) : (
-        <p>
-          이 PC에서 실행하는 Lean에서만 작업 상태를 볼 수 있습니다. 공개
-          페이지에서는 작업 상태를 읽지 않습니다.
-        </p>
+        <p>작업 상태는 로컬에서만 볼 수 있어요.</p>
       )}
     </section>
   );

@@ -79,12 +79,12 @@ test("last deletion shows recoverable empty gate, keeps snapshot and first add r
   ).toBeVisible();
   await page.getByRole("button", { name: "문구 입력으로" }).click();
   await expect(
-    page.getByText("문구를 추가해 주세요.", { exact: true }),
+    page.getByRole("heading", { name: "첫 문구", exact: true }),
   ).toBeVisible();
   await expect(page.getByRole("blockquote")).toHaveCount(0);
   await page.reload();
   await expect(
-    page.getByText("문구를 추가해 주세요.", { exact: true }),
+    page.getByRole("heading", { name: "첫 문구", exact: true }),
   ).toBeVisible();
   const snapshot = (await stored(page)).days[day];
   await page
