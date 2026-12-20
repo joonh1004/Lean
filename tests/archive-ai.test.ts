@@ -195,3 +195,31 @@ Deno.test("before rubric approval the model cannot assign stars", async () => {
   equal(exam[0].model, "gpt-6-luna");
   equal(String(exam[0].instructions).includes("오답양식"), true);
 });
+
+Deno.test("scan separates printed source labels from the question in the same request", async () => {
+  const scan = {
+    ...outputs.scan,
+    book_theme: "1~6",
+    book_step: "2",
+    problem_number: "06",
+  };
+  const { body, requests } = await invoke("scan", "admin", [], scan);
+  equal(requests.length, 1);
+  const format =
+    (requests[0].text as { format: { schema: { required: string[] } } }).format;
+  for (const key of ["book_theme", "book_step", "problem_number"]) {
+    equal(format.schema.required.includes(key), true);
+  }
+  equal(body, scan);
+  equal(String(requests[0].instructions).includes("problem_number"), true);
+});
+Deno.test("blank and invalid source labels do not affect the extraction", async () => {
+  const scan = {
+    ...outputs.scan,
+    book_theme: "",
+    book_step: "2".repeat(25),
+    problem_number: " ",
+  };
+  const { body } = await invoke("scan", "admin", [], scan);
+  equal(body, outputs.scan);
+});

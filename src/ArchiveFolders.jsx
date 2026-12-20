@@ -1,3 +1,4 @@
+import { questionTitle } from "./questionTitle";
 import React, { useEffect, useMemo, useState } from "react";
 
 export const folderCss = `
@@ -14,7 +15,8 @@ export const folderCss = `
 .archive-folders small{font-size:12px;color:#576f8c;font-variant-numeric:tabular-nums}
 .archive-folders .af-children{margin-left:14px;padding-left:5px;border-left:1px solid #dce4ee}
 .archive-folders .af-root button{padding-left:8px;font-weight:700}
-.archive-folders .af-leaf button{padding-left:10px;font-size:13px}
+.archive-folders .af-leaf button{padding:6px 4px 6px 10px;font-size:13px;align-items:baseline}
+.archive-folders .af-leaf span{white-space:normal;word-break:keep-all;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 @media(pointer:coarse){.archive-folders button{min-height:44px}.archive-folders .af-toggle{flex-basis:36px}}
 `;
 
@@ -96,9 +98,9 @@ export default function ArchiveFolders({ questions, selection = all, onSelect })
         [...group.topics].map(([t, items]) => branch([s, t], items.length, () =>
           items.map((q, index) => (
             <div className="af-row af-leaf" key={q.id}>
-              <button type="button" aria-current={q.id === id} title={q.prompt}
+              <button type="button" aria-current={q.id === id} title={questionTitle(q)}
                 onClick={() => onSelect({ subject: s, topic: t, id: q.id })}>
-                <small>{index + 1}.</small><span>{q.prompt}</span>
+                <small>{index + 1}.</small><span>{questionTitle(q)}</span>
               </button>
             </div>
           ))

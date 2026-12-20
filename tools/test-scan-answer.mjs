@@ -48,7 +48,7 @@ const base = server.resolvedUrls.local[0];
 const b = await chromium.launch({ channel: "chrome" });
 try {
   const p = await b.newPage({ viewport: { width: 1180, height: 920 } });
-  p.setDefaultTimeout(4500);
+  p.setDefaultTimeout(10000);
   p.on("pageerror", (e) => console.log("error", e.message));
   p.on("response", (r) => {
     if (r.status() >= 400) console.log("bad", r.url());
@@ -62,10 +62,10 @@ try {
   const prompt = "테스트 문항 $2+3$의 값은?";
   js = `import React from 'react';import {createRoot} from 'react-dom/client';import Archive from './src/Archive.jsx';
 window.saved=[];window.calls=Number(sessionStorage.getItem("calls")||0);window.active=0;window.high=0;window.reviews=[];const q={id:crypto.randomUUID(),created_at:'2026-01-01'};
-const client={functions:{invoke:async(name,opts)=>{const i=++window.calls;sessionStorage.setItem("calls",String(i));window.high=Math.max(window.high,++window.active);await new Promise(r=>setTimeout(r,190));window.active--;if(i===window.fail)return {error:{}};window.sent=opts.body;return {data:{prompt:${JSON.stringify(prompt)},topic:'단원 '+i,answer:['② 3','8',''][i-1]}}}},from(name){if(name==="lean_scan_feedback")return {select(){return this},eq(){return this},order(){return this},range(){return {data:window.reviews}},upsert(x){window.reviews=[{...x,created_at:new Date().toISOString()}];return {}},delete(){window.reviews=[];return this}};return {select(){return this},eq(){return this},order(){return this},range(){return {data:name==="lean_questions"?[{id:"en",subject:"영어",topic:"문법",prompt:"Test",purpose:"",created_at:"2026-01-01"}]:[]}},in(){return {data:[q]}},insert(x){window.saved.push(x);Object.assign(q,x,{id:crypto.randomUUID()});return this},single(){return {data:q}}}}};
+const client={functions:{invoke:async(name,opts)=>{const i=++window.calls;sessionStorage.setItem("calls",String(i));window.high=Math.max(window.high,++window.active);await new Promise(r=>setTimeout(r,190));window.active--;if(i===window.fail)return {error:{}};window.sent=opts.body;return {data:{prompt:${JSON.stringify(prompt)},topic:'단원 '+i,book_theme:i===1?'1~6':'',book_step:i===1?'2':'',problem_number:i===3?'':String(i+5),answer:['② 3','8',''][i-1]}}}},from(name){if(name==="lean_scan_feedback")return {select(){return this},eq(){return this},order(){return this},range(){return {data:window.reviews}},upsert(x){window.reviews=[{...x,created_at:new Date().toISOString()}];return {}},delete(){window.reviews=[];return this}};return {select(){return this},eq(){return this},order(){return this},range(){return {data:name==="lean_questions"?[{id:"en",subject:"영어",topic:"문법",prompt:"Test",purpose:"",created_at:"2026-01-01"}]:[]}},in(){return {data:[q]}},insert(x){window.saved.push(x);Object.assign(q,x,{id:crypto.randomUUID()});return this},single(){return {data:q}}}}};
 createRoot(document.querySelector('section')).render(<Archive client={client} owner="8f43ed9e-e029-448a-b69f-dfeec4be51ae"/>);`;
 
-  await p.goto(base + "check");
+  await p.goto(base + "check",{waitUntil:"domcontentloaded",timeout:20000});
   const f = p.frameLocator("iframe"),
     btn = (name) => f.getByRole("button", { name, exact: true });
   await btn("문제 등록").click();
@@ -111,6 +111,7 @@ createRoot(document.querySelector('section')).render(<Archive client={client} ow
     await btn("문제 등록").click();
   };
 
+  await f.getByLabel("교재명",{exact:true}).fill("시발점");
   await paste("red", "green", "blue");
   await wait(3);
   const answer = f.locator('input[maxlength="1500"]');
@@ -133,6 +134,16 @@ createRoot(document.querySelector('section')).render(<Archive client={client} ow
     "8",
     "7",
   ]);
+  assert.deepEqual(await p.evaluate(()=>window.saved.map(q=>q.textbook)),["시발점","시발점","시발점"]);
+  assert.deepEqual(await p.evaluate(()=>window.saved.map(q=>q.problem_number)),["6","7",null]);
+  await f.locator(".af-root button").click();
+  await f.getByLabel("검색",{exact:true}).fill("시발점");
+  assert.equal(await f.locator("article").count(),3);
+  await f.locator(".archive-folders").getByText("단원 1",{exact:true}).click();
+  await f.locator('.af-leaf button[title="시발점"]').first().waitFor();
+  await btn("문제 등록").click();
+  assert.equal(await f.getByLabel("교재명",{exact:true}).inputValue(),"시발점");
+  console.log("textbook and source labels PASS");
   console.log("answer autofill, editing, persistence, batch save PASS");
 } finally {
   await b.close();

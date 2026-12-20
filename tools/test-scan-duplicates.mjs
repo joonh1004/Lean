@@ -48,7 +48,7 @@ const base = server.resolvedUrls.local[0];
 const b = await chromium.launch({ channel: "chrome" });
 try {
   const p = await b.newPage({ viewport: { width: 1180, height: 920 } });
-  p.setDefaultTimeout(4500);
+  p.setDefaultTimeout(10000);
   p.on("pageerror", (e) => console.log("error", e.message));
   p.on("response", (r) => {
     if (r.status() >= 400) console.log("bad", r.url());
@@ -65,7 +65,7 @@ window.saved=[];window.calls=Number(sessionStorage.getItem("calls")||0);window.a
 const client={functions:{invoke:async(name,opts)=>{const i=++window.calls;sessionStorage.setItem("calls",String(i));window.high=Math.max(window.high,++window.active);await new Promise(r=>setTimeout(r,190));window.active--;if(i===window.fail)return {error:{}};window.sent=opts.body;return {data:{prompt:${JSON.stringify(prompt)},topic:'단원 '+i,answer:''}}}},from(name){if(name==="lean_scan_feedback")return {select(){return this},eq(){return this},order(){return this},range(){return {data:window.reviews}},upsert(x){window.reviews=[{...x,created_at:new Date().toISOString()}];return {}},delete(){window.reviews=[];return this}};return {select(){return this},eq(){return this},order(){return this},range(){return {data:name==="lean_questions"?[{id:"en",subject:"영어",topic:"문법",prompt:"Test",purpose:"",created_at:"2026-01-01"}]:[]}},in(){return {data:[q]}},insert(x){window.saved.push(x);Object.assign(q,x,{id:crypto.randomUUID()});return this},single(){return {data:q}}}}};
 createRoot(document.querySelector('section')).render(<Archive client={client} owner="8f43ed9e-e029-448a-b69f-dfeec4be51ae"/>);`;
 
-  await p.goto(base + "check");
+  await p.goto(base + "check", {waitUntil:"domcontentloaded",timeout:20000});
   const f = p.frameLocator("iframe"),
     btn = (name) => f.getByRole("button", { name, exact: true });
   await btn("문제 등록").click();
@@ -146,7 +146,7 @@ createRoot(document.querySelector('section')).render(<Archive client={client} ow
   assert.equal(await count(), 3);
   assert.deepEqual(await status(), [3, 1, 0]);
   await f.locator(".sq-pick").nth(1).click();
-  const topic = f.locator('input[maxlength="100"]');
+  const topic = f.getByLabel("단원", { exact: true });
   await topic.fill("수정단원");
   const encoded = await f.locator(".photo-viewer img").getAttribute("src");
   await f

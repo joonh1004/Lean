@@ -1,3 +1,4 @@
+import { questionSource, questionTitle } from "./questionTitle";
 import QuestionStars, { starsCss } from "./QuestionStars";
 import { planWrongExam, examCandidates, composeWrongExam } from "./wrongExam";
 import ArchiveFolders, { folderCss } from "./ArchiveFolders";
@@ -187,7 +188,7 @@ function Panel({ client, owner, root }) {
       rows(
         client,
         "lean_questions",
-        "id,created_at,subject,topic,prompt,answer,purpose,stars",
+        "id,created_at,subject,topic,prompt,answer,purpose,stars,textbook,book_theme,book_step,problem_number",
         owner,
       ),
       rows(client, "lean_attempts", "*", owner),
@@ -237,7 +238,7 @@ function Panel({ client, owner, root }) {
     (folder.subject === null || q.subject === folder.subject) &&
     (folder.topic === null || q.topic === folder.topic) &&
     (folder.id === null || q.id === folder.id) &&
-    [q.topic,q.prompt,q.purpose,q.subject].join(" ").toLowerCase().includes(term.trim().toLowerCase())
+    [q.topic,q.prompt,q.purpose,q.subject,questionTitle(q),questionSource(q)].join(" ").toLowerCase().includes(term.trim().toLowerCase())
   );
   const now = Date.now(),
     today = new Date().setHours(0, 0, 0, 0);
@@ -275,7 +276,7 @@ function Panel({ client, owner, root }) {
     go(3);
   }
   async function save(draft,id) {
-    const item = {...draft,subject:draft.subject.trim(),topic:draft.topic.trim()};
+    const item = {...draft,textbook:draft.textbook?.trim() || null,subject:draft.subject.trim(),topic:draft.topic.trim()};
     const { data, error } = await client
       .from("lean_questions")
       .insert({ ...item, id, owner_id: owner })
@@ -432,7 +433,7 @@ function Panel({ client, owner, root }) {
   const question = (q, number) => (
     <>
       <div className="bank-title">
-        <small>{folder.subject ? q.topic : q.subject + " · " + q.topic}</small>
+        <small>{(q.textbook && !q.book_theme && !q.book_step && !q.problem_number ? questionTitle(q) : questionSource(q)) || (folder.subject ? q.topic : q.subject + " · " + q.topic)}</small>
         <QuestionStars value={q.stars} onChange={stars=>run(()=>rate(q.id,stars))}/>
       </div>
       <QuestionPaper prompt={q.prompt} number={number} />
@@ -546,7 +547,7 @@ function Panel({ client, owner, root }) {
                 }}/>
                 <div>
                 <h2>{[folder.subject,folder.topic].filter(Boolean).join(" / ") || "보관함"} · {visible.length}</h2>
-                <input aria-label="검색" placeholder="과목, 단원, 문제, 목적 검색"
+                <input aria-label="검색" placeholder="교재명, 과목, 단원, 문제 검색"
                   value={term} onChange={e=>S(e.target.value)}/>
                 {!visible.length && <p>{term.trim() ? "검색 결과 없음" : "문항 없음"}</p>}
                 {visible

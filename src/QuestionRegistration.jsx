@@ -1,3 +1,4 @@
+import { questionSource } from "./questionTitle";
 import React, { useState } from "react";
 import PhotoViewer, { viewerCss } from "./PhotoViewer";
 import QuestionCrop, { cropCss } from "./QuestionCrop";
@@ -20,6 +21,9 @@ export const registrationCss = mathCss + paperCss + cropCss + viewerCss + `
 .check-grid .convert{display:flex;justify-content:center;margin:18px auto 0}
 .check-grid textarea{min-height:250px;resize:vertical;line-height:1.8}
 .check-grid .tools button{padding:8px 13px}
+.book-field{display:flex;align-items:center;gap:12px;width:fit-content;max-width:100%;white-space:nowrap}
+.book-field input{width:clamp(165px,30vw,320px);min-width:0;font-weight:400}
+.check-grid .book-source{overflow-wrap:anywhere;display:block;margin:2px 0 10px}
 .reg-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
 .reg-head h2{margin:0}
 .reg-save{display:flex;justify-content:flex-end}
@@ -87,6 +91,7 @@ export default function QuestionRegistration({input, blocked, draft, change, ori
             {showEditor ? "미리보기" : hasQuestion ? "수정" : "직접 입력"}
           </button>
         </div>
+        {hasQuestion && questionSource(draft) && <small className="book-source">{questionSource(draft)}</small>}
         {showEditor ? <textarea aria-label="문제" maxLength={6000} value={prompt}
           onChange={e=>change({...draft,prompt:e.target.value})}/> :
           hasQuestion ? <QuestionPaper prompt={prompt}/> : <div className="empty-sheet" aria-hidden="true">01.</div>}

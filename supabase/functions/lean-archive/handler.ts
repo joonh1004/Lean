@@ -49,7 +49,12 @@ export async function handle(req: Request) {
     if (raw.length > 1250000) return reply({}, 413);
     const { task, data, images = [] } = JSON.parse(raw);
     const instructions: Record<string, string> = {
-      scan: task === "scan" ? await scanPrompt(root!, headers, id) : "",
+      scan: task === "scan"
+        ? [
+          "선택한 한 문항의 인쇄된 출처를 본문과 분리한다. book_theme에는 해당 문제에 적용되는 Theme 값(예: 1~6), book_step에는 STEP 값(예: 2), problem_number에는 그 문항의 인쇄 번호만 앞자리 0까지 보존해 쓴다. Theme, STEP, 번 등의 라벨은 제외한다. 선택지·쪽수·이웃 문항 번호·필기와 혼동하지 않는다. 사진에 보이지 않거나 불명확한 정보는 각각 빈 문자열로 둔다. 추측하지 말고 출처 누락 때문에 문항이나 정답을 비우지 않는다.",
+          await scanPrompt(root!, headers, id),
+        ].join("\n")
+        : "",
       grade:
         "한국어로 학생 답과 풀이를 사용자가 확인한 문제 본문을 우선하여 단계별 검산. 원본 필기와 학생 풀이를 구분하고 동치인 다른 풀이도 인정한다. 처음으로 잘못된 단계와 이유를 구체적으로 짚어라. 사진은 첨부된 순서대로 라벨을 참고. 판독 불가, 불충분 또는 모호하면 unsure. feedback에 근거와 복습 힌트. 최대 600자.",
       exam:
@@ -80,6 +85,9 @@ export async function handle(req: Request) {
         prompt: str,
         topic: str,
         answer: str,
+        book_theme: str,
+        book_step: str,
+        problem_number: str,
         ...(starRubric
           ? {
             stars: { type: ["integer", "null"], enum: [1, 2, 3, 4, 5, null] },
@@ -169,6 +177,20 @@ export async function handle(req: Request) {
     const msg = body.output.find((o: { type: string }) => o.type === "message");
     const result = JSON.parse(msg.content[0].text);
     if (task === "scan") {
+      for (
+        const [field, limit] of Object.entries({
+          book_theme: 40,
+          book_step: 24,
+          problem_number: 24,
+        })
+      ) {
+        const value = typeof result[field] === "string"
+          ? result[field].trim()
+          : "";
+        if (!value || value.length > limit || /[\r\n]|\[확인\]/.test(value)) {
+          delete result[field];
+        } else result[field] = value;
+      }
       const answer = typeof result.answer === "string"
         ? result.answer.trim()
         : "";

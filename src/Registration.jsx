@@ -6,13 +6,16 @@ import ScanQueueBar, { canSaveScan } from "./ScanQueueBar";
 import { createScanQueue } from "./scanQueue";
 import { photoHash, createScanHistory } from "./scanHistory";
 
-function empty(subject = "수학") {
+const noLabels = {book_theme:null,book_step:null,problem_number:null};
+function empty(subject = "수학", textbook = "") {
   return {
     id: crypto.randomUUID(),
     status: "manual",
     revision: 0,
     draft: {
       subject,
+      textbook,
+      ...noLabels,
       topic: "",
       purpose: "",
       prompt: "",
@@ -38,7 +41,12 @@ export default function Registration({
   finish,
   notify,
 }) {
-  const [items, render] = useState(() => [empty()]);
+  const bookKey = "lean.lastTextbook.v1:" + owner;
+  const lastBook = useRef("");
+  const [items, render] = useState(() => {
+    try { lastBook.current = localStorage.getItem(bookKey) || ""; } catch {}
+    return [empty("수학",lastBook.current)];
+  });
   const [selected, setSelected] = useState(items[0].id);
   const selectedRef = useRef(selected);
   const batchRef = useRef(false);
@@ -69,6 +77,13 @@ export default function Registration({
     rows.current = next;
     render(next);
     persist.current?.();
+  }
+  function setBook(value) {
+    lastBook.current = value;
+    try { localStorage.setItem(bookKey,value.trim()); } catch {}
+    const group=current.bookGroup ?? current.id;
+    commit(rows.current.map(row=>(row.bookGroup ?? row.id)===group ?
+      {...row,draft:{...row.draft,textbook:value}} : row));
   }
   function patch(id, changes) {
     commit(
@@ -164,6 +179,9 @@ export default function Registration({
             error: "문제를 읽지 못했어요. 영역을 다시 선택해 주세요.",
           };
         const converted = {
+          book_theme: result.book_theme || null,
+          book_step: result.book_step || null,
+          problem_number: result.problem_number || null,
           prompt: result.prompt.trim(),
           topic: result.topic?.trim() || row.draft.topic,
           answer: result.answer || "",
@@ -184,7 +202,7 @@ export default function Registration({
           status: "ready",
           converted,
           extractionId,
-          draft: { ...row.draft, photo, ...converted },
+          draft: { ...find(id).draft, photo, ...converted },
           revision: find(id).revision + 1,
         };
       },
@@ -307,15 +325,16 @@ export default function Registration({
           enqueue(first.id, { photo: first.draft.photo, auto: true, group });
       }
     }
+    const bookGroup=useFirst ? (current.bookGroup ?? current.id) : crypto.randomUUID();
     const added = files.map((file, index) => {
-      const row = empty(current.draft.subject);
+      const row = empty(current.draft.subject, useFirst ? current.draft.textbook ?? lastBook.current : lastBook.current);
       if (!index && useFirst) {
-        row.draft = { ...current.draft, photo: null, stars: current.draft.photo ? null : current.draft.stars };
+        row.draft = { ...current.draft, ...noLabels, photo: null, stars: current.draft.photo ? null : current.draft.stars };
         if (current.converted)
           for (const k of ["topic", "prompt", "answer"])
             if (row.draft[k] === current.converted[k]) row.draft[k] = "";
       }
-      return { ...row, name: file.name };
+      return { ...row, bookGroup, name: file.name };
     });
     const next = useFirst
       ? rows.current.flatMap((x) => (x.id === current.id ? added : x))
@@ -394,13 +413,13 @@ export default function Registration({
       pending.current.resume();
     if (!left.length) {
       setBatch(false);
-      left.push(empty());
+      left.push(empty("수학",lastBook.current));
     }
     if (selectedRef.current === id) select((left[index] ?? left[0]).id);
     commit(left);
   }
   function setPhoto(photo, original = photo) {
-    const draft = { ...current.draft, photo, stars: photo ? null : current.draft.stars };
+    const draft = { ...current.draft, ...(photo ? noLabels : {}), photo, stars: photo ? null : current.draft.stars };
     if (photo && current.converted)
       for (const k of ["topic", "prompt", "answer"])
         if (draft[k] === current.converted[k]) draft[k] = "";
@@ -445,7 +464,7 @@ export default function Registration({
         commit(left);
         select(left.some((x) => x.id === selected) ? selected : left[0].id);
       } else {
-        const row = empty();
+        const row = empty("수학",lastBook.current);
         commit([row]);
         select(row.id);
         setBatch(false);
@@ -499,6 +518,13 @@ export default function Registration({
           onSaveAll={() => store(items.filter(canSaveScan))}
         />
       )}
+      <label className="book-field">교재명
+        <input maxLength={100} list="lean-textbooks" value={current.draft.textbook ?? ""}
+          onChange={event=>setBook(event.target.value)}/>
+      </label>
+      <datalist id="lean-textbooks">
+        {[...new Set(questions.map(q=>q.textbook).filter(Boolean))].map(book=><option key={book} value={book}/>)}
+      </datalist>
       {current.error && <p role="status">{current.error}</p>}
       {locked(current) ? (
         <div className="card">
