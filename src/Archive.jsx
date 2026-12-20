@@ -321,13 +321,6 @@ function Panel({ client, owner, root }) {
   }
   const plan = planWrongExam(all.filter(q => q.subject === subject));
   const short = mode === 0 && plan.missing.some(Boolean);
-  async function rate(id,stars) {
-    const {data,error}=await client.from("lean_questions").update({stars})
-      .eq("owner_id",owner).eq("id",id).select("id,stars").single();
-    if(error)throw error;
-    Q(prev=>prev.map(q=>q.id===data.id?{...q,stars:data.stars}:q));
-    P([]);
-  }
   async function exam(useAI) {
     if (short) return;
     if (mode === 0) {
@@ -434,7 +427,7 @@ function Panel({ client, owner, root }) {
     <>
       <div className="bank-title">
         <small>{(q.textbook && !q.book_theme && !q.book_step && !q.problem_number ? questionTitle(q) : questionSource(q)) || (folder.subject ? q.topic : q.subject + " · " + q.topic)}</small>
-        <QuestionStars value={q.stars} onChange={stars=>run(()=>rate(q.id,stars))}/>
+        <QuestionStars value={q.stars}/>
       </div>
       <QuestionPaper prompt={q.prompt} number={number} />
       {q.photo && (

@@ -1,6 +1,6 @@
 import { scanPrompt } from "./scan.ts";
 // Set only after the owner has confirmed the grading examples and rubric.
-const starRubric = "";
+import { starRubric } from "./star-rubric.ts";
 const routes = {
   scan: { model: "gpt-6.2-sol", effort: "medium" },
   grade: { model: "gpt-6.2-sol", effort: "medium" },

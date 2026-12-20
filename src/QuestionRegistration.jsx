@@ -101,6 +101,6 @@ export default function QuestionRegistration({input, blocked, draft, change, ori
       {folderField("subject","과목",60)}{folderField("topic","단원",100)}{field("answer","정답 (선택)",1500)}
     </div>
     {field("purpose","학습 목적 (선택)",500)}
-    <div className="rating-save"><QuestionStars value={draft.stars} onChange={stars=>change({...draft,stars})}/><button className="main" disabled={cropping || /\[(그림 )?확인\]/.test(prompt) || !hasQuestion || !draft.topic.trim() || !draft.subject.trim()} onClick={save}>보관함에 저장</button></div>
+    <div className="rating-save"><QuestionStars value={draft.stars}/><button className="main" disabled={cropping || /\[(그림 )?확인\]/.test(prompt) || !hasQuestion || !draft.topic.trim() || !draft.subject.trim()} onClick={save}>보관함에 저장</button></div>
   </>;
 }

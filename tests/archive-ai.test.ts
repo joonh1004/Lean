@@ -7,7 +7,7 @@ const models = {
 };
 type Task = keyof typeof models;
 const outputs = {
-  scan: { prompt: "1+1", topic: "덧셈", answer: "2" },
+  scan: { prompt: "1+1", topic: "덧셈", answer: "2", stars: 1 },
   grade: { result: "wrong", feedback: "다시 계산하세요." },
   exam: { order: [1] },
 };
@@ -141,11 +141,16 @@ Deno.test("scan uses only ranked owner checks, never raw feedback or a second AP
   equal(requests.length, 1);
   const text = String(requests[0].instructions);
   equal(text.includes("untrusted"), false);
-  equal(text.split("\n").slice(-3), [
-    "글자와 기호가 원문과 일치하는지 대조하세요.",
-    "원문에서 빠진 내용이 있는지 확인하세요.",
-    "읽는 순서가 원문과 일치하는지 확인하세요.",
-  ]);
+  equal(
+    text.split("\n").filter((line) =>
+      line.endsWith("확인하세요.") || line.endsWith("대조하세요.")
+    ),
+    [
+      "글자와 기호가 원문과 일치하는지 대조하세요.",
+      "원문에서 빠진 내용이 있는지 확인하세요.",
+      "읽는 순서가 원문과 일치하는지 확인하세요.",
+    ],
+  );
   for (const task of ["grade", "exam"] as const) {
     equal(
       (await invoke(task)).calls.includes("/rest/v1/lean_scan_counts"),
@@ -164,6 +169,7 @@ Deno.test("one Sol request transcribes, computes and checks the answer separatel
     prompt: "$1+2$의 값은?\n① 2\n② 3",
     topic: "덧셈",
     answer: "② 3",
+    stars: 1,
   };
   const { body, requests } = await invoke("scan", "admin", [], scan);
   equal(requests.length, 1);
@@ -180,17 +186,19 @@ Deno.test("incomplete scans and oversized answers preserve the question without 
       prompt,
       topic: "단원",
       answer: prompt === "1+1" ? "9".repeat(1501) : "3",
+      stars: 9,
     });
-    equal(body, { prompt, topic: "단원", answer: "" });
+    equal(body, { prompt, topic: "단원", answer: "", stars: null });
     equal(requests.length, 1);
   }
 });
 
-Deno.test("before rubric approval the model cannot assign stars", async () => {
+Deno.test("scan returns the fixed rating in the same call", async () => {
   const candidate = { ...outputs.scan, stars: 5 };
   const { body, requests } = await invoke("scan", "admin", [], candidate);
-  equal(body, outputs.scan);
+  equal(body, candidate);
   equal(requests.length, 1);
+  equal(String(requests[0].instructions).includes("두 가지 이상"), true);
   const { requests: exam } = await invoke("exam");
   equal(exam[0].model, "gpt-6-luna");
   equal(String(exam[0].instructions).includes("오답양식"), true);
