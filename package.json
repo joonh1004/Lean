@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
+    "build:flask": "vite build --mode flask --outDir dist-flask",
     "test": "node --test"
   },
   "dependencies": {

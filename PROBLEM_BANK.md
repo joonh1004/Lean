@@ -2,17 +2,16 @@
 
 ## 실행 (Windows PowerShell)
 
-체크아웃 루트에서 실행한다. Node.js/npm과 Python 3.12가 필요하다.
+먼저 [README의 Flask 로컬 실행 설정](README.md#로컬-실행-windows-powershell)을 완료한다. HWPX 변환용 Python 환경을 추가하려면 체크아웃 루트에서 다음을 실행한다.
 
 ```powershell
-npm.cmd ci
 py -3.12 -m venv .\artifacts\.venv
 $env:LEAN_HWPX_PYTHON = (Resolve-Path .\artifacts\.venv\Scripts\python.exe).Path
 & $env:LEAN_HWPX_PYTHON -m pip install python-hwpx==6.12.0 Pillow==13.0.0
-npm.cmd run dev -- --strictPort
+.\.venv\Scripts\python.exe app.py
 ```
 
-`http://127.0.0.1:5173` → 저장소 → 문제은행. 환경변수 없이도 이미지 정리·승인·저장·PNG 다운로드는 동작한다. HWPX 변환기는 Vite 정적 빌드에 포함되지 않는다. `http://127.0.0.1:<포트>`의 로컬 Vite 개발 서버 또는 `vite preview`에서만 변환기를 확인하며, 이미지 없는 확인 요청에 변환기가 응답한 뒤에만 HWPX 다운로드가 활성화된다. 공개 정적 사이트에서는 변환 요청을 보내지 않는다.
+`http://127.0.0.1:5173` → 저장소 → 문제은행. 환경변수 없이도 이미지 정리·승인·저장·PNG 다운로드는 동작한다. HWPX 변환기는 Vite 정적 빌드에 포함되지 않는다. `http://127.0.0.1:<포트>`의 로컬 Flask, Vite 개발 서버 또는 `vite preview`에서만 변환기를 확인하며, 이미지 없는 확인 요청에 변환기가 응답한 뒤에만 HWPX 다운로드가 활성화된다. 공개 정적 사이트에서는 변환 요청을 보내지 않는다.
 
 1. PNG·JPEG·WebP 문제 이미지(정지 이미지 기준)를 불러오고 제목과 과목을 입력한다.
 2. 원본에서 드래그하거나 좌표를 입력해 남길 영역을 잘라낸다. 흰 배경에서 인쇄와 분리된 표식만 작은 사각형으로 제거한다. 인쇄에 겹치거나 불확실한 곳은 **불확실 영역 원본 유지**로 지정한다. 이미 제거했던 픽셀도 해당 범위는 복원된다. 유지 영역은 자르거나 다시 가릴 수 없다.
