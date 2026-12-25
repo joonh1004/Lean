@@ -9,10 +9,16 @@ import React, { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import QuestionPaper from "./QuestionPaper";
 import { registrationCss } from "./QuestionRegistration";
+import { decodeArchiveImage } from "./decodeArchiveImage";
 import preview from "./archive-preview.html?raw";
 
+// WebKit blocks the parent React event handlers with the iframe's script sandbox.
+// The static iframe document still disallows its own scripts via CSP.
 const frame =
-  preview.split("<body>")[0] +
+  preview.split("<body>")[0].replace(
+    "<html lang=\"ko\">",
+    '<html lang="ko"><meta http-equiv="Content-Security-Policy" content="script-src \'none\'; object-src \'none\'; base-uri \'none\'">',
+  ) +
   `<style>
 body main{margin:0;width:100%;padding:clamp(12px,3vw,36px)}
 header,.tools,.tabs{display:flex;flex-wrap:wrap;align-items:center;gap:8px;height:auto}
@@ -66,7 +72,6 @@ export default function Archive({ client, owner }) {
       <iframe
         title="학습 아카이브"
         srcDoc={frame}
-        sandbox="allow-same-origin allow-modals"
         onLoad={(e) => setRoot(e.target.contentDocument.getElementById("root"))}
         style={{
           display: "block",
@@ -95,7 +100,7 @@ const modes = ["오답양식", "킬러 문항 연습", "취약 단원 집중", "
 async function picture(file) {
   if (!file) return null;
   if (file.size > 15000000) throw Error("15MB 이하의 사진을 선택해 주세요.");
-  const img = await createImageBitmap(file);
+  const img = await decodeArchiveImage(file);
   try {
     const c = document.createElement("canvas");
     for (let size = 1600; size >= 600; size -= 200) {
@@ -555,10 +560,14 @@ function Panel({ client, owner, root }) {
                         </div>
                         <div className="bank-actions">
                           <button className="main" onClick={()=>run(()=>start(q))}>문제 풀기</button>
-                          {localImages && <button className="soft" onClick={()=>run(async()=>{
-                            await writeImage(owner,q);
+                          <button className="soft" onClick={()=>run(async()=>{
+                            if (localImages) await writeImage(owner,q);
+                            else {
+                              const {downloadArchiveImage} = await import("./exportArchiveImage.jsx");
+                              await downloadArchiveImage(q);
+                            }
                             N("PNG를 저장했어요.");
-                          })}>PNG 저장</button>}
+                          })}>PNG 저장</button>
                         </div>
                       </div>
                       {q.purpose?.trim() && <details className="bank-info">

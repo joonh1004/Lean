@@ -56,3 +56,14 @@ export async function saveArchiveImage(owner, question) {
     throw Error("문항 이미지를 저장하지 못했습니다.");
   }
 }
+
+export async function downloadArchiveImage(question) {
+  const png = await renderPng(question.prompt);
+  if (!png.startsWith("data:image/png;base64,")) throw Error("문항 이미지를 만들지 못했습니다.");
+  const link = document.createElement("a");
+  link.href = png;
+  link.download = `Lean-${question.id}.png`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+}

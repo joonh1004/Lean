@@ -11,6 +11,7 @@ export function createDraftStore(owner) {
   if (typeof owner !== "string" || !owner.trim())
     throw new TypeError("Missing owner");
   let db, opening, revision;
+  let writes = Promise.resolve();
   let closed = false;
 
   function close() {
@@ -77,15 +78,42 @@ export function createDraftStore(owner) {
     async read() {
       if (closed) throw new Error("Draft store closed");
       if (!db) await connect();
-      return transact(false);
+      const snapshot = await transact(false);
+      for (const item of snapshot?.items ?? []) {
+        const saved = item.job?.savedFile;
+        if (!saved) continue;
+        item.job.file = new File([saved.bytes], saved.name, saved.options);
+        delete item.job.savedFile;
+      }
+      return snapshot;
     },
-    async write({ items, selected, batch }) {
-      return transact(true, structuredClone({ items, selected, batch }));
+    write({ items, selected, batch }) {
+      const snapshot = structuredClone({ items, selected, batch });
+      return enqueue(async () => {
+        // WebKit can reject Blob and File persistence for picker files.
+        for (const item of snapshot.items) {
+          const file = item.job?.file;
+          if (!file) continue;
+          item.job.savedFile = {
+            bytes: await file.arrayBuffer(),
+            name: file.name,
+            options: { type: file.type, lastModified: file.lastModified },
+          };
+          delete item.job.file;
+        }
+        return transact(true, snapshot);
+      });
     },
     clear() {
       // Keep the version even when empty so stale tabs cannot restore old work.
-      return transact(true, null);
+      return enqueue(() => transact(true, null));
     },
     close,
   };
+
+  function enqueue(work) {
+    const result = writes.then(work);
+    writes = result.catch(() => {});
+    return result;
+  }
 }

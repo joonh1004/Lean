@@ -3,14 +3,17 @@ import React, { useLayoutEffect, useRef } from "react";
 export const viewerCss = `
 .photo-viewer{overflow:hidden;user-select:none;line-height:0}
 .photo-viewer img{display:block;margin:0 auto;max-width:100%;max-height:48vh;transform-origin:center;cursor:zoom-in}
-.photo-viewer[data-zoomed] img{cursor:grab}
+.photo-viewer[data-zoomed] img{cursor:grab;touch-action:none;-webkit-touch-callout:none}
 .photo-viewer[data-dragging] img{cursor:grabbing}
+.photo-zoom{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin-top:10px}
+.photo-zoom button{min-width:44px;min-height:44px;touch-action:manipulation}
 `;
 
 const clamp = (value, limit) => Math.min(limit, Math.max(-limit, value));
 
 export default function PhotoViewer({ photo }) {
   const image = useRef(null);
+  const zoom = useRef(null);
   useLayoutEffect(() => {
     const img = image.current;
     const box = img.parentElement;
@@ -61,14 +64,15 @@ export default function PhotoViewer({ photo }) {
       if (!frame) frame = win.requestAnimationFrame(tick);
     }
 
+    zoom.current = (ratio) => {
+      if (drag || !img.naturalWidth) return;
+      anchorX = anchorY = 0;
+      target = ratio ? Math.min(5, Math.max(1, target * ratio)) : 1;
+      if (!frame) frame = win.requestAnimationFrame(tick);
+    };
+
     function down(e) {
-      if (
-        e.button !== 0 ||
-        !e.isPrimary ||
-        scale <= 1 ||
-        e.pointerType === "touch"
-      )
-        return;
+      if (drag || e.button !== 0 || !e.isPrimary || scale <= 1) return;
       e.preventDefault();
       win.cancelAnimationFrame(frame);
       frame = 0;
@@ -79,7 +83,7 @@ export default function PhotoViewer({ photo }) {
     }
     function move(e) {
       if (drag?.id !== e.pointerId) return;
-      if (!(e.buttons & 1)) return end(e);
+      if (e.pointerType === "mouse" && !(e.buttons & 1)) return end(e);
       x += e.clientX - drag.x;
       y += e.clientY - drag.y;
       drag.x = e.clientX;
@@ -110,6 +114,7 @@ export default function PhotoViewer({ photo }) {
     for (const [type, fn] of Object.entries(listeners))
       img.addEventListener(type, fn);
     return () => {
+      zoom.current = null;
       win.cancelAnimationFrame(frame);
       observer.disconnect();
       img.removeEventListener("wheel", wheel);
@@ -120,8 +125,15 @@ export default function PhotoViewer({ photo }) {
   }, [photo]);
 
   return (
-    <div className="photo-viewer">
-      <img ref={image} src={photo} alt="등록할 문제" draggable={false} />
-    </div>
+    <>
+      <div className="photo-viewer">
+        <img ref={image} src={photo} alt="등록할 문제" draggable={false} />
+      </div>
+      <div className="photo-zoom" role="group" aria-label="사진 크기">
+        <button type="button" onClick={() => zoom.current(1 / 1.5)}>축소</button>
+        <button type="button" onClick={() => zoom.current(0)}>원래 크기</button>
+        <button type="button" onClick={() => zoom.current(1.5)}>확대</button>
+      </div>
+    </>
   );
 }

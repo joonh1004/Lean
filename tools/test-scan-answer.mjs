@@ -1,5 +1,5 @@
 import { createServer } from "vite";
-import { chromium } from "playwright";
+import { chromium, devices, webkit } from "playwright";
 import assert from "node:assert/strict";
 import plugin from "./archive-images.js";
 import fs from "node:fs";
@@ -45,9 +45,10 @@ const server = await createServer({
 });
 await server.listen();
 const base = server.resolvedUrls.local[0];
-const b = await chromium.launch({ channel: "chrome" });
+const tablet = process.argv.includes("--ipad");
+const b = tablet ? await webkit.launch() : await chromium.launch({ channel: "chrome" });
 try {
-  const p = await b.newPage({ viewport: { width: 1180, height: 920 } });
+  const p = await b.newPage(tablet ? devices["iPad (gen 7)"] : { viewport: { width: 1180, height: 920 } });
   p.setDefaultTimeout(10000);
   p.on("pageerror", (e) => console.log("error", e.message));
   p.on("response", (r) => {
@@ -56,7 +57,7 @@ try {
   await p.route(base + "check", (r) =>
     r.fulfill({
       contentType: "text/html",
-      body: '<!doctype html><style>body{margin:0;background:#f9fbff}</style><section></section><script type="module" src="/check.jsx"></script>',
+      body: '<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{margin:0;background:#f9fbff}</style><section></section><script type="module" src="/check.jsx"></script>',
     }),
   );
   const prompt = "테스트 문항 $2+3$의 값은?";
@@ -68,7 +69,7 @@ createRoot(document.querySelector('section')).render(<Archive client={client} ow
   await p.goto(base + "check",{waitUntil:"domcontentloaded",timeout:20000});
   const f = p.frameLocator("iframe"),
     btn = (name) => f.getByRole("button", { name, exact: true });
-  await btn("문제 등록").click();
+  await (tablet ? btn("문제 등록").tap() : btn("문제 등록").click());
   await btn("문제 사진 첨부").waitFor();
   const paste = async (...colors) =>
     f.locator("body").evaluate((el, colors) => {
@@ -108,11 +109,25 @@ createRoot(document.querySelector('section')).render(<Archive client={client} ow
 
   const reopen = async () => {
     await p.reload();
-    await btn("문제 등록").click();
+    await (tablet ? btn("문제 등록").tap() : btn("문제 등록").click());
   };
 
   await f.getByLabel("교재명",{exact:true}).fill("시발점");
-  await paste("red", "green", "blue");
+  if (tablet) {
+    const chooser = p.waitForEvent("filechooser");
+    await btn("문제 사진 첨부").tap();
+    const files = await Promise.all(["red", "green", "blue"].map(async (color) => {
+      const png = await p.evaluate(color => {
+        const canvas = document.createElement("canvas");
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = color;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        return canvas.toDataURL().split(",")[1];
+      }, color);
+      return { name: color + ".png", mimeType: "image/png", buffer: Buffer.from(png, "base64") };
+    }));
+    await (await chooser).setFiles(files);
+  } else await paste("red", "green", "blue");
   await wait(3);
   const answer = f.locator('input[maxlength="1500"]');
   const pick = (i) => f.locator(".sq-pick").nth(i).click();
@@ -123,6 +138,25 @@ createRoot(document.querySelector('section')).render(<Archive client={client} ow
   await pick(2);
   assert.equal(await answer.inputValue(), "");
   await answer.fill("7");
+  await p.waitForFunction(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("lean-scan-drafts", 1);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      return await new Promise((resolve, reject) => {
+        const request = db.transaction("queues").objectStore("queues")
+          .get("8f43ed9e-e029-448a-b69f-dfeec4be51ae");
+        request.onsuccess = () => resolve(
+          request.result?.snapshot?.items?.some((item) => item.draft.answer === "7"),
+        );
+        request.onerror = () => reject(request.error);
+      });
+    } finally {
+      db.close();
+    }
+  });
   await reopen();
   await wait(3);
   await pick(0);
@@ -141,7 +175,7 @@ createRoot(document.querySelector('section')).render(<Archive client={client} ow
   assert.equal(await f.locator("article").count(),3);
   await f.locator(".archive-folders").getByText("단원 1",{exact:true}).click();
   await f.locator('.af-leaf button[title="시발점"]').first().waitFor();
-  await btn("문제 등록").click();
+  await (tablet ? btn("문제 등록").tap() : btn("문제 등록").click());
   assert.equal(await f.getByLabel("교재명",{exact:true}).inputValue(),"시발점");
   console.log("textbook and source labels PASS");
   console.log("answer autofill, editing, persistence, batch save PASS");
