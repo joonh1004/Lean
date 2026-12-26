@@ -81,8 +81,10 @@ createRoot(document.querySelector('section')).render(<Archive client={client} ow
     btn = (name) => f.getByRole("button", { name, exact: true });
   await (tablet ? btn("문제 등록").tap() : btn("문제 등록").click());
   await btn("문제 사진 첨부").waitFor();
-  const paste = async (...colors) =>
-    f.locator("body").evaluate((el, colors) => {
+  const paste = async (...colors) => {
+    const asText = colors.length === 1 && colors[0] === "red";
+    const target = asText ? f.getByRole("textbox", { name: "문제", exact: true }) : f.locator("body");
+    return target.evaluate((el, { colors, asText }) => {
       const w = el.ownerDocument.defaultView,
         dt = new w.DataTransfer();
       for (const color of colors) {
@@ -92,6 +94,10 @@ createRoot(document.querySelector('section')).render(<Archive client={client} ow
         const x = c.getContext("2d");
         x.fillStyle = color;
         x.fillRect(0, 0, 140, 90);
+        if (asText) {
+          dt.setData("text/plain", c.toDataURL("image/jpeg"));
+          continue;
+        }
         const raw = w.atob(c.toDataURL().split(",")[1]);
         dt.items.add(
           new w.File(
@@ -101,14 +107,16 @@ createRoot(document.querySelector('section')).render(<Archive client={client} ow
           ),
         );
       }
-      el.dispatchEvent(
+      const inserted = el.dispatchEvent(
         new w.ClipboardEvent("paste", {
           clipboardData: dt,
           bubbles: true,
           cancelable: true,
         }),
       );
-    }, colors);
+      if (inserted) throw new Error("Image paste was not intercepted.");
+    }, { colors, asText });
+  };
   const status = async () =>
     p.evaluate(() => [window.calls, window.high, window.saved.length]);
   const wait = async (n) =>
@@ -137,7 +145,10 @@ createRoot(document.querySelector('section')).render(<Archive client={client} ow
       return { name: color + ".png", mimeType: "image/png", buffer: Buffer.from(png, "base64") };
     }));
     await (await chooser).setFiles(files);
-  } else await paste("red", "green", "blue");
+  } else {
+    await paste("red");
+    await paste("green", "blue");
+  }
   await wait(3);
   assert.equal(await f.locator(".lean-paper svg[role=img]").count(),4);
   assert.equal(await f.locator(".qp-table .diagonal").count(),1);

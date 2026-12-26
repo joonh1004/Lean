@@ -1,4 +1,6 @@
 // Both paths return a drawable with width, height and close().
+export const maxArchivePhotoBytes = 15_000_000;
+
 export async function decodeArchiveImage(file) {
   if (typeof createImageBitmap === "function") {
     try {

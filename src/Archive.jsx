@@ -9,7 +9,7 @@ import React, { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import QuestionPaper from "./QuestionPaper";
 import { registrationCss } from "./QuestionRegistration";
-import { decodeArchiveImage } from "./decodeArchiveImage";
+import { decodeArchiveImage, maxArchivePhotoBytes } from "./decodeArchiveImage";
 import preview from "./archive-preview.html?raw";
 
 // WebKit blocks the parent React event handlers with the iframe's script sandbox.
@@ -99,7 +99,7 @@ const day = 86400000;
 const modes = ["오답양식", "킬러 문항 연습", "취약 단원 집중", "일반 출제"];
 async function picture(file) {
   if (!file) return null;
-  if (file.size > 15000000) throw Error("15MB 이하의 사진을 선택해 주세요.");
+  if (file.size > maxArchivePhotoBytes) throw Error("15MB 이하의 사진을 선택해 주세요.");
   const img = await decodeArchiveImage(file);
   try {
     const c = document.createElement("canvas");
