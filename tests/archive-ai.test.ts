@@ -310,7 +310,7 @@ Deno.test("visual scan sends one bounded agent session with the image and reads 
   equal(result.agentRequests.length, 1);
   const session = result.agentRequests[0];
   equal(session.agent_id, "agent_test");
-  equal(session.spend_control, { limit: 100 });
+  equal(session.spend_control, { limit: 500 });
   equal(session.environment, {
     type: "openai_hosted",
     environment_template_id: "env_test",

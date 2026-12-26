@@ -126,7 +126,7 @@ export async function reviewVisualScan(
         type: "openai_hosted",
         environment_template_id: templateId,
       },
-      spend_control: { limit: 100 },
+      spend_control: { limit: 500 },
       input: userInput(input),
       stream: false,
     });
