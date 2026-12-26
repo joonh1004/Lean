@@ -1,3 +1,4 @@
+import {readFigure} from "./QuestionPaper";
 import { createDraftStore } from "./scanDraftStore";
 import React, { useEffect, useRef, useState } from "react";
 import QuestionRegistration from "./QuestionRegistration";
@@ -157,32 +158,42 @@ export default function Registration({
         const sameDraft = rows.current.some(
           (x) => x.id !== id && x.converted && x.draft.photo === photo,
         );
-        if (job.group.has(hash) || sameDraft || (await seen.has(hash)))
-          return { duplicate: true, previous: job.previous };
+        if (!job.correction) {
+          if (await seen.saved(hash))
+            return { duplicate: true, archived: true, previous: job.previous };
+          if (job.group.has(hash) || sameDraft)
+            return { duplicate: true, previous: job.previous };
+        }
         if (!live) return;
         if (!job.auto) return { status: "manual" };
         // A reload after dispatch must never bill a second time automatically.
         patch(id, { dispatched: true });
         if (!(await checkpoint()) || !live)
           throw Error("임시 저장 후 다시 시도해 주세요.");
-        job.group.add(hash);
-        const result = await ai("scan", { subject: row.draft.subject }, [
+        const result = await ai("scan", {
+          subject: row.draft.subject,
+          ...(job.correction && { correction: job.correction, previous_prompt: row.draft.prompt }),
+        }, [
           photo,
         ]);
         if (!live) return;
         const extractionId = crypto.randomUUID();
-        if (!result?.prompt?.trim())
+        if (!result?.prompt?.trim()) {
+          if (job.correction) throw Error("수정 결과를 읽을 수 없어요. 기존 추출본을 유지했어요.");
           return {
             status: "failed",
             extractionId,
             failedPhoto: photo,
             error: "문제를 읽지 못했어요. 영역을 다시 선택해 주세요.",
           };
+        }
         const converted = {
           book_theme: result.book_theme || null,
           book_step: result.book_step || null,
           problem_number: result.problem_number || null,
-          prompt: result.prompt.trim(),
+          prompt: result.prompt.trim().split("\n").map(line =>
+            line.trim().startsWith("@figure") && !readFigure(line) ? "[그림 확인]" : line
+          ).join("\n"),
           topic: result.topic?.trim() || row.draft.topic,
           answer: result.answer || "",
           stars: [1,2,3,4,5].includes(result.stars) ? result.stars : row.draft.stars ?? null,
@@ -191,13 +202,15 @@ export default function Registration({
           converted.prompt.length > 6000 ||
           converted.topic.length > 100 ||
           converted.answer.length > 1500
-        )
+        ) {
+          if (job.correction) throw Error("수정 결과가 너무 길어요. 기존 추출본을 유지했어요.");
           return {
             status: "failed",
             extractionId,
             error: "한 문항만 선택해 주세요.",
           };
-        seen.remember(hash);
+        }
+        job.group.add(hash);
         return {
           status: "ready",
           converted,
@@ -210,6 +223,7 @@ export default function Registration({
         if (!live) return;
         if (status === "ready") {
           if (value.duplicate) {
+            if (value.archived) notify("재추출 인식 · 보관함에 이미 저장된 문항이에요.");
             // Replacing a draft with a duplicate must not discard the original.
             if (value.previous) {
               commit(
@@ -298,6 +312,16 @@ export default function Registration({
   function enqueue(id, job) {
     patch(id, { job });
     pending.current.add(id, job);
+  }
+  function correctExtraction(extractionId, types) {
+    const row = rows.current.find((item) => item.extractionId === extractionId);
+    if (!row?.draft.photo || locked(row)) return;
+    enqueue(row.id, {
+      photo: row.draft.photo,
+      auto: true,
+      group: new Set(),
+      correction: [...types],
+    });
   }
   function receive(files, replace = false) {
     if (!files.length || busy) return;
@@ -453,6 +477,7 @@ export default function Registration({
           last = result.saved;
           if (result.pngFailed) pngFailures++;
           saved.add(item.id);
+          history.current.refresh();
           const remaining = rows.current.filter((x) => x.id !== item.id);
           if (remaining.length) commit(remaining);
         } catch {
@@ -558,7 +583,8 @@ export default function Registration({
       <ScanFeedback
         client={client}
         owner={owner}
-        extractionId={current.extractionId}
+        extractionId={locked(current) ? null : current.extractionId}
+        onCorrection={correctExtraction}
         run={run}
       />
     </section>

@@ -1,3 +1,4 @@
+import ExamFigure, {validFigure} from "./ExamFigure";
 import React, { useLayoutEffect, useRef } from "react";
 import katex from "katex";
 
@@ -8,6 +9,17 @@ export const paperCss = `
 .lean-paper .qp-no{display:block;margin-bottom:1em;font-size:1.15em}
 .lean-paper .qp-line{white-space:pre-wrap;min-height:1em}
 .lean-paper .qp-box{border:1px solid currentColor;padding:.65em 1em;margin:1em 0}
+.lean-paper .qp-table-scroll{max-width:100%;overflow-x:auto;margin:1em 0}
+.lean-paper .qp-table{margin:auto;border-collapse:collapse;line-height:1.5;text-align:center}
+.lean-paper .qp-table th,.lean-paper .qp-table td{padding:.4em .8em;border:1px solid #8b98a7}
+.lean-paper .qp-table th{font-weight:400}
+.lean-paper .qp-table .diagonal{position:relative;min-width:6em;height:3.2em;padding:0;background:linear-gradient(to top right,transparent 49.4%,#77818b 50%,transparent 50.6%)}
+.diagonal>span{position:absolute;font-size:.9em}
+.diagonal>span:first-child{left:.5em;bottom:.12em}
+.diagonal>span+span{right:.5em;top:.12em}
+.lean-paper .qp-rule{border:1px solid #555;border-radius:.45em;margin:.9em 0;padding:.6em .85em;break-inside:avoid}
+.lean-paper .qp-no{color:#159ac1;font-family:Arial,sans-serif}
+.lean-paper svg{break-inside:avoid}
 .lean-paper .qp-options{display:flex;flex-wrap:wrap;gap:.4em 1.5em;margin-top:1.15em}
 .lean-paper .qp-option{display:flex;align-items:baseline;gap:.4em;min-width:0}
 .lean-paper .qp-option>div{min-width:0}
@@ -16,7 +28,8 @@ export const paperCss = `
 .lean-paper .katex-display{margin:.4em 0}
 @media(max-width:520px){.lean-paper{padding:12px 0}}
 @media print{.lean-paper{font-size:12pt;color:black;padding:0}
-  .lean-paper .qp-box,.lean-paper .qp-option{break-inside:avoid}
+  .lean-paper .qp-box,.lean-paper .qp-option,.lean-paper .qp-table tr{break-inside:avoid}
+  .lean-paper .qp-table-scroll{overflow:visible}
   .lean-paper .qp-display{overflow:visible;white-space:normal}}
 `;
 
@@ -66,13 +79,83 @@ function Line({ text }) {
   })}</div>;
 }
 
+function pipeCells(line) {
+  const source = line.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "");
+  // Pipes escaped by Markdown and pipes in delimited math stay in their cell.
+  const parts = source.match(/\\\||\$\$.*?\$\$|\$[^$]+\$|\\\(.*?\\\)|\\\[.*?\\\]|[\s\S]/g) ?? [];
+  const cells = [""];
+  for (const part of parts) {
+    if (part === "|") cells.push("");
+    else cells[cells.length - 1] += part === "\\|" ? "|" : part;
+  }
+  return cells.map(cell => cell.trim());
+}
+
+function collectTables(text) {
+  const rows = text.split("\n");
+  const tables = new Map();
+  for (let index = 0; index < rows.length - 1; index++) {
+    const header = pipeCells(rows[index]);
+    const divider = pipeCells(rows[index + 1]);
+    if (header.length < 2 || header.length !== divider.length ||
+        !divider.every(cell => /^:?-{3,}:?$/.test(cell))) continue;
+    const body = [];
+    let end = index + 2;
+    while (end < rows.length) {
+      const cells = pipeCells(rows[end]);
+      if (cells.length !== header.length) break;
+      body.push(cells);
+      end++;
+    }
+    let marker = `\uE000table-${tables.size}\uE001`;
+    while (text.includes(marker)) marker += "\uE001";
+    tables.set(marker, { header, body });
+    rows.splice(index, end - index, marker);
+  }
+  return { text: rows.join("\n"), tables };
+}
+
+function Heading({cell,first}) {
+  const parts=cell.split(/\s+\/\s+/);
+  if(first && parts.length===2 && parts.every(t=>t.length<=6 && !t.includes("$")))
+    return <th scope="col" className="diagonal"><span>{parts[0]}</span><span>{parts[1]}</span></th>;
+  return <th scope="col"><Line text={cell}/></th>;
+}
+
+export function readFigure(line) {
+  try {
+    const figure=JSON.parse(line.trim().slice(7).trim());
+    return validFigure(figure)?figure:null;
+  } catch { return null; }
+}
+
+function PaperTable({ table }) {
+  return <div className="qp-table-scroll">
+    <table className="qp-table">
+      <thead><tr>{table.header.map((cell, i) => <Heading key={i} first={i===0} cell={cell}/>)}</tr></thead>
+      <tbody>{table.body.map((row, i) => <tr key={i}>
+        {row.map((cell, j) => <td key={j}><Line text={cell} /></td>)}
+      </tr>)}</tbody>
+    </table>
+  </div>;
+}
+
 export default function QuestionPaper({ prompt, number = 1 }) {
   const text = String(prompt ?? "").replace(/\r\n?/g, "\n").trim()
     .replace(/^(?:문제\s*)?\d{1,3}[.)]\s+/, "")
     .replace(/\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]/g, part => part.replace(/\n/g, " "));
-  const [stem, ...choices] = text.split(/(?=[①②③④⑤])/);
+  const { text: content, tables } = collectTables(text);
+  const [stem, ...choices] = content.split(/(?=[①②③④⑤])/);
+  const renderLine = (line, key) => {
+    const trimmed=line.trim();
+    if(trimmed.startsWith("@figure"))return <ExamFigure key={key} figure={readFigure(trimmed)}/>;
+    if(trimmed.startsWith("@box "))return <div key={key} className="qp-rule"><Line text={trimmed.slice(5)}/></div>;
+    return tables.has(line.trim())
+    ? <PaperTable key={key} table={tables.get(line.trim())} />
+    : <Line key={key} text={line} />;
+  };
   const groups = [];
-  for (const line of stem.trim().split(/\n|[ \t]+(?=\([가나다라마]\)\s)/)) {
+  for (const line of stem.trim().split("\n").flatMap(row=>row.trim().startsWith("@") ? [row] : row.split(/[ \t]+(?=\([가나다라마]\)\s)/))) {
     const condition = /^\([가나다라마]\)/.test(line.trimStart());
     if (condition && groups.at(-1)?.condition) groups.at(-1).lines.push(line);
     else groups.push({ condition, lines: [line] });
@@ -81,14 +164,13 @@ export default function QuestionPaper({ prompt, number = 1 }) {
     <strong className="qp-no">{String(number).padStart(2, "0")}.</strong>
     {groups.map(({ condition, lines }, i) => (
       <div className={condition ? "qp-box" : undefined} key={i}>
-        {lines.map((line, j) => <Line key={j} text={line} />)}
+        {lines.map(renderLine)}
       </div>
     ))}
     {!!choices.length && <div className="qp-options">
       {choices.map((choice, i) => <div key={i} className="qp-option">
         <span>{choice[0]}</span>
-        <div>{choice.slice(1).trim().split("\n").map((line, j) =>
-          <Line key={j} text={line} />)}</div>
+        <div>{choice.slice(1).trim().split("\n").map(renderLine)}</div>
       </div>)}
     </div>}
   </div>;

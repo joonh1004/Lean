@@ -60,10 +60,20 @@ try {
       body: '<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{margin:0;background:#f9fbff}</style><section></section><script type="module" src="/check.jsx"></script>',
     }),
   );
-  const prompt = "테스트 문항 $2+3$의 값은?";
+  const prompt = [
+    "테스트 문항 $2+3$의 값은?",
+    "| 수준 / 과목 | 수학 | 국어 |",
+    "|---|---|---|",
+    "| I | A | B |",
+    "@box 조건 $x>0$",
+    '@figure {"kind":"cards","values":["1","2","3"]}',
+    '@figure {"kind":"cube","cols":3,"rows":3,"depth":2,"points":[["A",0,0,0],["B",3,3,2],["C",3,0,0],["D",3,1,0]]}',
+    '@figure {"kind":"roads","cols":5,"rows":3,"segments":[[0,0,5,0],[0,0,0,3]],"points":[["A",0,3],["P",2,0]]}',
+    '@figure {"kind":"plot","segments":[[10,500,900,500]],"curves":[[[0,0],[500,900],[900,100]]]}'
+  ].join("\n");
   js = `import React from 'react';import {createRoot} from 'react-dom/client';import Archive from './src/Archive.jsx';
 window.saved=[];window.calls=Number(sessionStorage.getItem("calls")||0);window.active=0;window.high=0;window.reviews=[];const q={id:crypto.randomUUID(),created_at:'2026-01-01'};
-const client={functions:{invoke:async(name,opts)=>{const i=++window.calls;sessionStorage.setItem("calls",String(i));window.high=Math.max(window.high,++window.active);await new Promise(r=>setTimeout(r,190));window.active--;if(i===window.fail)return {error:{}};window.sent=opts.body;return {data:{prompt:${JSON.stringify(prompt)},topic:'단원 '+i,book_theme:i===1?'1~6':'',book_step:i===1?'2':'',problem_number:i===3?'':String(i+5),answer:['② 3','8',''][i-1]}}}},from(name){if(name==="lean_scan_feedback")return {select(){return this},eq(){return this},order(){return this},range(){return {data:window.reviews}},upsert(x){window.reviews=[{...x,created_at:new Date().toISOString()}];return {}},delete(){window.reviews=[];return this}};return {select(){return this},eq(){return this},order(){return this},range(){return {data:name==="lean_questions"?[{id:"en",subject:"영어",topic:"문법",prompt:"Test",purpose:"",created_at:"2026-01-01"}]:[]}},in(){return {data:[q]}},insert(x){window.saved.push(x);Object.assign(q,x,{id:crypto.randomUUID()});return this},single(){return {data:q}}}}};
+const client={functions:{invoke:async(name,opts)=>{const i=++window.calls;sessionStorage.setItem("calls",String(i));window.high=Math.max(window.high,++window.active);await new Promise(r=>setTimeout(r,190));window.active--;if(i===window.fail)return {error:{}};window.sent=opts.body;return {data:{prompt:${JSON.stringify(prompt)},topic:'단원 '+(i===4?1:i),book_theme:i===1?'1~6':'',book_step:i===1?'2':'',problem_number:i===3?'':String(i===4?6:i+5),answer:['② 3','8','','② 3'][i-1]}}}},from(name){if(name==="lean_scan_feedback")return {select(){return this},eq(){return this},order(){return this},range(){return {data:window.reviews}},upsert(x){window.reviews=[{...x,created_at:new Date().toISOString()}];return {}},delete(){window.reviews=[];return this}};return {select(){return this},eq(){return this},order(){return this},range(){return {data:name==="lean_questions"?[{id:"en",subject:"영어",topic:"문법",prompt:"Test",purpose:"",created_at:"2026-01-01"}]:[]}},in(){return {data:[q]}},insert(x){window.saved.push(x);Object.assign(q,x,{id:crypto.randomUUID()});return this},single(){return {data:q}}}}};
 createRoot(document.querySelector('section')).render(<Archive client={client} owner="8f43ed9e-e029-448a-b69f-dfeec4be51ae"/>);`;
 
   await p.goto(base + "check",{waitUntil:"domcontentloaded",timeout:20000});
@@ -128,6 +138,18 @@ createRoot(document.querySelector('section')).render(<Archive client={client} ow
     }));
     await (await chooser).setFiles(files);
   } else await paste("red", "green", "blue");
+  await wait(3);
+  assert.equal(await f.locator(".lean-paper svg[role=img]").count(),4);
+  assert.equal(await f.locator(".qp-table .diagonal").count(),1);
+  assert.equal(await f.locator(".qp-rule").count(),1);
+  await f.getByText("추출 평가",{exact:true}).click();
+  await btn("정확함").click();
+  await p.waitForFunction(()=>window.reviews.length===1);
+  assert.equal(await p.evaluate(()=>window.calls),3);
+  await btn("누락").click();
+  await btn("배치 오류").click();
+  await p.waitForFunction(()=>window.calls===4 && !window.active);
+  assert.deepEqual(await p.evaluate(()=>window.sent.data.correction),["omission","layout"]);
   await wait(3);
   const answer = f.locator('input[maxlength="1500"]');
   const pick = (i) => f.locator(".sq-pick").nth(i).click();

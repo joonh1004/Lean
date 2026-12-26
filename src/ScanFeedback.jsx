@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 export const feedbackCss = `
 .scan-feedback{margin:12px 0;font-size:14px;color:#213c61}
@@ -23,37 +23,56 @@ const pageSize = 5;
 const describe = (types) =>
   types.length ? types.map((type) => labels[type]).join(" · ") : "정확함";
 
-function Editor({ saved, submit }) {
+function Editor({ saved, submit, retry = false }) {
   const [draft, setDraft] = useState(saved);
+  const pending = useRef(null);
   const selected = draft ?? [];
-  const changed = draft !== null && (saved === null ||
-    saved.length !== selected.length || saved.some((type) => !selected.includes(type)));
+
+  useEffect(() => () => pending.current?.flush(), []);
+
+  function select(next, immediate = false) {
+    clearTimeout(pending.current?.timer);
+    pending.current = null;
+    setDraft(next);
+    const same = next === null || saved === null
+      ? next === saved
+      : next.length === saved.length && saved.every((type) => next.includes(type));
+    if (same) return;
+    if (immediate) {
+      submit(next);
+      return;
+    }
+    const flush = () => {
+      clearTimeout(pending.current?.timer);
+      pending.current = null;
+      submit(next);
+    };
+    pending.current = { timer: setTimeout(flush, 400), flush };
+  }
 
   return (
     <>
-      <div className="feedback-line" role="group" aria-label="추출 평가">
+      <div className="feedback-line" role="group" aria-label={retry ? "추출 수정 의견" : "추출 평가"}>
         <button type="button" aria-pressed={draft !== null && !selected.length}
-          onClick={() => setDraft([])}>정확함</button>
+          onClick={() => select([])}>정확함</button>
         {Object.entries(labels).map(([type, label]) => {
           const pressed = selected.includes(type);
           return (
             <button key={type} type="button" aria-pressed={pressed} onClick={() => {
               const next = pressed ? selected.filter((v) => v !== type) : [...selected, type];
-              setDraft(next.length ? next : null);
+              select(next.length ? next : null);
             }}>{label}</button>
           );
         })}
       </div>
-      <div className="feedback-line">
-        <button type="button" className="main" disabled={!changed}
-          onClick={() => submit(draft)}>저장</button>
-        {saved !== null && <button type="button" onClick={() => submit(null)}>철회</button>}
-      </div>
+      {saved !== null && <div className="feedback-line">
+        <button type="button" onClick={() => select(null, true)}>철회</button>
+      </div>}
     </>
   );
 }
 
-function FeedbackPanel({ client, owner, extractionId, run }) {
+function FeedbackPanel({ client, owner, extractionId, run, onCorrection }) {
   const history = useRef(null);
   const [current, setCurrent] = useState(null);
   const [result, setResult] = useState(null);
@@ -74,7 +93,7 @@ function FeedbackPanel({ client, owner, extractionId, run }) {
     setResult({ page, rows: data.slice(0, pageSize), more: data.length > pageSize });
   }
 
-  function submit(id, types) {
+  function submit(id, types, retry = false) {
     run(async () => {
       const { error } = types === null
         ? await table().delete().eq("owner_id", owner).eq("extraction_id", id)
@@ -84,6 +103,7 @@ function FeedbackPanel({ client, owner, extractionId, run }) {
         );
       if (error) throw error;
       if (id === extractionId) setCurrent(types);
+      if (retry && types?.length) onCorrection?.(id, types);
       if (history.current?.open) {
         setResult(null);
         await load(id === extractionId && current === null ? 0 : result?.page ?? 0);
@@ -96,8 +116,8 @@ function FeedbackPanel({ client, owner, extractionId, run }) {
       {extractionId && (
         <details>
           <summary>추출 평가{current && <small>{describe(current)}</small>}</summary>
-          <Editor key={JSON.stringify(current)} saved={current}
-            submit={(types) => submit(extractionId, types)} />
+          <Editor key={JSON.stringify(current)} saved={current} retry={!!onCorrection}
+            submit={(types) => submit(extractionId, types, true)} />
         </details>
       )}
       <details ref={history} onToggle={(e) => {

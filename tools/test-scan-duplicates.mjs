@@ -60,9 +60,9 @@ try {
     }),
   );
   const prompt = "테스트 문항 $2+3$의 값은?";
-  js = `import React from 'react';import {createRoot} from 'react-dom/client';import Archive from './src/Archive.jsx';
+  js = `import React from 'react';import {createRoot} from 'react-dom/client';import Archive from './src/Archive.jsx';import {photoHash} from './src/scanHistory.js';
 window.saved=[];window.calls=Number(sessionStorage.getItem("calls")||0);window.active=0;window.high=0;window.reviews=[];const q={id:crypto.randomUUID(),created_at:'2026-01-01'};
-const client={functions:{invoke:async(name,opts)=>{const i=++window.calls;sessionStorage.setItem("calls",String(i));window.high=Math.max(window.high,++window.active);await new Promise(r=>setTimeout(r,190));window.active--;if(i===window.fail)return {error:{}};window.sent=opts.body;return {data:{prompt:${JSON.stringify(prompt)},topic:'단원 '+i,answer:''}}}},from(name){if(name==="lean_scan_feedback")return {select(){return this},eq(){return this},order(){return this},range(){return {data:window.reviews}},upsert(x){window.reviews=[{...x,created_at:new Date().toISOString()}];return {}},delete(){window.reviews=[];return this}};return {select(){return this},eq(){return this},order(){return this},range(){return {data:name==="lean_questions"?[{id:"en",subject:"영어",topic:"문법",prompt:"Test",purpose:"",created_at:"2026-01-01"}]:[]}},in(){return {data:[q]}},insert(x){window.saved.push(x);Object.assign(q,x,{id:crypto.randomUUID()});return this},single(){return {data:q}}}}};
+const client={functions:{invoke:async(name,opts)=>{const i=++window.calls;sessionStorage.setItem("calls",String(i));window.high=Math.max(window.high,++window.active);await new Promise(r=>setTimeout(r,190));window.active--;if(i===window.fail)return {error:{}};window.sent=opts.body;return {data:{prompt:${JSON.stringify(prompt)},topic:'단원 '+i,answer:''}}}},from(name){if(name==="lean_scan_feedback")return {select(){return this},eq(){return this},order(){return this},range(){return {data:window.reviews}},upsert(x){window.reviews=[{...x,created_at:new Date().toISOString()}];return {}},delete(){window.reviews=[];return this}};return {select(){return this},eq(){return this},order(){return this},range(){if(name==="lean_saved_scan_hashes")return {data:JSON.parse(sessionStorage.getItem("savedHashes")||"[]")};return {data:name==="lean_questions"?[{id:"en",subject:"영어",topic:"문법",prompt:"Test",purpose:"",created_at:"2026-01-01"}]:[]}},in(){return {data:[q]}},insert(x){window.saved.push(x);Object.assign(q,x,{id:crypto.randomUUID()});return this},async single(){if(q.photo){const hashes=JSON.parse(sessionStorage.getItem("savedHashes")||"[]");hashes.push({id:q.id,photo_hash:await photoHash(q.photo)});sessionStorage.setItem("savedHashes",JSON.stringify(hashes))}return {data:q}}}}};
 createRoot(document.querySelector('section')).render(<Archive client={client} owner="8f43ed9e-e029-448a-b69f-dfeec4be51ae"/>);`;
 
   await p.goto(base + "check", {waitUntil:"domcontentloaded",timeout:20000});
@@ -187,6 +187,7 @@ createRoot(document.querySelector('section')).render(<Archive client={client} ow
   await reopen();
   await btn("문제 사진 첨부").waitFor();
   await paste("red", "blue", "green");
+  await f.getByText(/재추출 인식/).waitFor();
   await f.locator(".scan-queue").waitFor({ state: "hidden" });
   await btn("문제 사진 첨부").waitFor();
   assert.deepEqual(await status(), [4, 0, 0]);
