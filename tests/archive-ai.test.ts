@@ -22,7 +22,8 @@ async function invoke(
   task: Task,
   access = "admin",
   counts: unknown = [],
-  scanResult = outputs.scan,
+  scanResult: typeof outputs.scan & { has_visual?: boolean } = outputs.scan,
+  agent?: "ok" | "failure",
 ) {
   const originalFetch = globalThis.fetch;
   const originalGet = Deno.env.get;
@@ -32,7 +33,9 @@ async function invoke(
     OPENAI_API_KEY: "test-key",
     LEAN_MODEL: "legacy-override",
   };
+  if (agent) env.OPENAI_AGENT_API_KEY = "agent-test-key";
   const calls: string[] = [];
+  const agentRequests: Record<string, unknown>[] = [];
   const requests: Record<string, unknown>[] = [];
   try {
     Deno.env.get = ((name: string) => env[name]) as typeof originalGet;
@@ -62,9 +65,58 @@ async function invoke(
           ? new Response(null, { status: 503 })
           : Response.json(counts);
       }
+      if (
+        url.origin === "https://api.openai.com" &&
+        url.pathname.startsWith("/v1/agents")
+      ) {
+        if (!agent) throw Error("Unexpected agent request");
+        equal(req.headers.get("authorization"), "Bearer agent-test-key");
+        equal(req.headers.get("openai-beta"), "agents=v1");
+        switch (url.pathname) {
+          case "/v1/agents":
+            return Response.json({
+              data: [{ id: "agent_test", name: "Lean Agent" }],
+            });
+          case "/v1/agents/environments/templates":
+            return Response.json({
+              data: [{ id: "env_test", name: "Lean Environment" }],
+            });
+          case "/v1/agents/sessions":
+            agentRequests.push(await req.json());
+            return agent === "failure"
+              ? new Response(null, { status: 403 })
+              : Response.json({ id: "sess_test", status: "running" });
+          case "/v1/agents/sessions/sess_test/turns":
+            return Response.json({
+              data: [{
+                id: "turn_test",
+                status: "completed",
+                subagent_id: null,
+              }],
+            });
+          case "/v1/agents/sessions/sess_test/items":
+            return Response.json({
+              data: [{
+                type: "message",
+                role: "assistant",
+                phase: "final_answer",
+                status: "completed",
+                turn_id: "turn_test",
+                content: [{
+                  type: "output_text",
+                  text: JSON.stringify({
+                    ...outputs.scan,
+                    prompt: '문항\n@figure {"kind":"cards","values":["1","2"]}',
+                  }),
+                }],
+              }],
+            });
+        }
+      }
       if (req.url !== "https://api.openai.com/v1/responses") {
         throw Error("Unexpected request");
       }
+      equal(req.headers.get("authorization"), "Bearer test-key");
       requests.push(await req.json());
       return Response.json({
         status: "completed",
@@ -94,7 +146,13 @@ async function invoke(
         }),
       }),
     );
-    return { status: res.status, body: await res.json(), calls, requests };
+    return {
+      status: res.status,
+      body: await res.json(),
+      calls,
+      requests,
+      agentRequests,
+    };
   } finally {
     globalThis.fetch = originalFetch;
     Deno.env.get = originalGet;
@@ -230,4 +288,44 @@ Deno.test("blank and invalid source labels do not affect the extraction", async 
   };
   const { body } = await invoke("scan", "admin", [], scan);
   equal(body, outputs.scan);
+});
+
+Deno.test("text and math only stay on Responses even when the agent key is configured", async () => {
+  const result = await invoke("scan", "admin", [], {
+    ...outputs.scan,
+    has_visual: false,
+  }, "ok");
+  equal(result.body, outputs.scan);
+  equal(result.requests.length, 1);
+  equal(result.calls.some((p) => p.startsWith("/v1/agents")), false);
+});
+Deno.test("visual scan sends one bounded agent session with the image and reads its final output", async () => {
+  const result = await invoke("scan", "admin", [], {
+    ...outputs.scan,
+    has_visual: true,
+  }, "ok");
+  equal(result.status, 200);
+  equal(result.body.visual_review, "completed");
+  equal(result.body.prompt.includes("@figure"), true);
+  equal(result.agentRequests.length, 1);
+  const session = result.agentRequests[0];
+  equal(session.agent_id, "agent_test");
+  equal(session.spend_control, { limit: 100 });
+  equal(session.environment, {
+    type: "openai_hosted",
+    environment_template_id: "env_test",
+  });
+  equal(
+    JSON.stringify(session.input).includes("data:image/jpeg;base64,/9j/"),
+    true,
+  );
+});
+Deno.test("agent failure preserves the Responses draft and never launches another session", async () => {
+  const result = await invoke("scan", "admin", [], {
+    ...outputs.scan,
+    has_visual: true,
+  }, "failure");
+  equal(result.status, 200);
+  equal(result.body, { ...outputs.scan, visual_review: "fallback" });
+  equal(result.agentRequests.length, 1);
 });

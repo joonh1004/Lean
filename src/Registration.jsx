@@ -211,6 +211,10 @@ export default function Registration({
           };
         }
         job.group.add(hash);
+        if (result.visual_review === "completed")
+          notify("에이전트가 표·그림을 검토했어요.");
+        if (result.visual_review === "fallback")
+          notify("에이전트 검토를 완료하지 못해 기존 추출 결과를 표시해요.");
         return {
           status: "ready",
           converted,
