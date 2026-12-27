@@ -240,7 +240,7 @@ export default function SyncPanel({ problemSave, children }) {
         <button onClick={open}>계정 관리 및 동기화</button>
       </Login> : null}
     {ready && issue && <button type="button" className="sync-launch" onClick={open}>{auto}</button>}
-    <dialog ref={dialog} className="sync-panel" aria-labelledby="sync-title"
+    <dialog ref={dialog} aria-busy={busy} className="sync-panel" aria-labelledby="sync-title"
       onCancel={event => { if (working.current) event.preventDefault(); }}>
       <header><h2 id="sync-title">기기 동기화</h2>
         <button type="button" disabled={busy} onClick={() => dialog.current.close()}>닫기</button></header>
@@ -275,7 +275,6 @@ export default function SyncPanel({ problemSave, children }) {
             run(async () => { await restoreLocal(id); location.reload(); });
         }}>{new Date(at).toLocaleString()} · {id === 'legacy' ? '기존 브라우저 데이터' : id.slice(0, 8)} 열기</button>)}
       </section>}
-      {busy && <p role="status">처리 중…</p>}
       {message && <p role="status">{message}</p>}
       {error && <p role="alert">{error}</p>}
     </dialog>

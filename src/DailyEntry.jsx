@@ -198,7 +198,7 @@ function QuoteGate({
                 const value = field.current.value;
                 if (canEnter(value, quote, compositionRef.current)) {
                   void run(
-                    "저장 중…",
+                    true,
                     () => onFinish(value, compositionRef.current),
                     onStorageError,
                   );
@@ -241,7 +241,7 @@ function QuoteGate({
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (input.trim()) void run("저장 중…", () => onAdd(input), onStorageError);
+              if (input.trim()) void run(true, () => onAdd(input), onStorageError);
             }}
           >
             <h1>첫 문구</h1>
@@ -269,7 +269,6 @@ function QuoteGate({
         >
           명언 관리
         </button>
-        {pending && <p role="status">{pending}</p>}
         {!pending && error && (
           <p className="storage-error" role="alert">
             {error}

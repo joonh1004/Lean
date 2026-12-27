@@ -50,7 +50,7 @@ export default function Login({ onSubmit, clearError, busy, error, notice, child
           <input id="lean-repeat" type="password" name="repeat" autoComplete="new-password" required disabled={busy} />
         </>}
         <label className="lean-keep"><input type="checkbox" name="keep" disabled={busy} />로그인 유지</label>
-        <button type="submit" disabled={busy}>{busy ? "처리 중…" : signup ? "가입하고 시작하기" : "로그인"}</button>
+        <button type="submit" disabled={busy} aria-busy={busy}>{signup ? "가입하고 시작하기" : "로그인"}</button>
         <button className="lean-switch" type="button" disabled={busy} onClick={() => {
           clearError(); show(false); register(!signup);
         }}>{signup ? "로그인으로 돌아가기" : "회원가입"}</button>

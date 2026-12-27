@@ -18,7 +18,7 @@ export default function WorkspaceDashboard() {
       <h1 id="workspace-dashboard-heading">작업 대시보드</h1>
       {local ? (
         <Suspense
-          fallback={<p role="status">불러오는 중…</p>}
+          fallback={null}
         >
           <LocalDashboard />
         </Suspense>

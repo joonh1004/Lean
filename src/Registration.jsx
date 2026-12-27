@@ -527,14 +527,8 @@ export default function Registration({
       </datalist>
       {current.error && <p role="status">{current.error}</p>}
       {locked(current) ? (
-        <div className="card">
-          <p aria-live="polite">
-            {current.status === "running"
-              ? "처리 중…"
-              : current.status === "paused"
-                ? "대기 중지"
-                : "대기 중"}
-          </p>
+        <div className="card" aria-busy={current.status === "running"}>
+          {current.status === "paused" && <p>대기 중지</p>}
           {current.draft.photo && (
             <img alt="처리할 문제" src={current.draft.photo} />
           )}

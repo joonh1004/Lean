@@ -11,7 +11,7 @@ export const queueCss = `
 .sq-pick img{width:38px;height:42px;object-fit:cover;margin:0;border-radius:6px;border:1px solid #dce4ee}
 .sq-pick small{display:block;white-space:nowrap;font-size:12px;margin-top:2px;color:inherit}
 .sq-pick small[data-state=ready]{color:#136847}
-.sq-pick small[data-state=running]{color:#235cb4}
+.sq-pick[aria-busy=true]{color:#235cb4}
 .sq-pick small[data-state=failed],.sq-pick small[data-state=review]{color:#aa471e}
 .sq-item .sq-remove{width:34px;height:44px;font-size:19px;font-weight:400}
 .sq-actions{gap:6px;flex-wrap:wrap}
@@ -22,7 +22,7 @@ export const queueCss = `
 
 const states = {
   waiting: "대기",
-  running: "변환 중",
+  running: "",
   ready: "준비 완료",
   failed: "실패",
   paused: "중지",
@@ -88,6 +88,7 @@ export default function ScanQueueBar({
                 type="button"
                 className="sq-pick"
                 aria-pressed={current}
+                aria-busy={state === "running"}
                 title={item.error || item.name}
                 onClick={() => onSelect(item.id)}
               >

@@ -74,7 +74,7 @@ for (const scenario of [
     await holdWrite(page, scenario.key);
     try {
       await submitTwice(save);
-      await expect(editor.getByRole('status')).toHaveText('저장 중…', { timeout: 2000 });
+      await expect(editor.getByText('저장 중…')).toHaveCount(0);
       expect(await queued(page)).toBe(1);
       await expect(input).toBeDisabled();
       if (extra) await expect(extra).toBeDisabled();
@@ -122,7 +122,7 @@ for (const scenario of [
     await holdWrite(page, scenario.key);
     try {
       await submitTwice(remove, false);
-      await expect(editor.getByRole('status')).toHaveText('삭제 중…', { timeout: 2000 });
+      await expect(editor.getByText('삭제 중…')).toHaveCount(0);
       expect(await queued(page)).toBe(1);
       await expect(input).toBeDisabled();
       await expect(remove).toBeDisabled();
@@ -234,7 +234,7 @@ for (const firstQuote of [false, true]) {
     await holdWrite(page, quotesKey);
     try {
       await submitTwice(save);
-      await expect(page.getByRole('status')).toHaveText('저장 중…', { timeout: 2000 });
+      await expect(page.getByText('저장 중…')).toHaveCount(0);
       expect(await queued(page)).toBe(1);
       await expect(input).toBeDisabled();
       await expect(save).toBeDisabled();

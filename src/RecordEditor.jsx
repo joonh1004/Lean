@@ -55,14 +55,14 @@ export default function RecordEditor({
       return;
     }
     setFailure("");
-    void run("저장 중…", () => onSave(draft), () => {
+    void run(true, () => onSave(draft), () => {
       setFailure("저장하지 못했어요. 다시 시도해 주세요.");
     });
   }
   function remove() {
     if (isPending()) return;
     setFailure("");
-    void run("삭제 중…", () => onDelete(record.id), () => {
+    void run(true, () => onDelete(record.id), () => {
       setFailure("삭제하지 못했어요. 다시 시도해 주세요.");
     });
   }
@@ -191,7 +191,6 @@ export default function RecordEditor({
             {failure}
           </p>
         )}
-        {pending && <p role="status">{pending}</p>}
         {confirming ? (
           <div className="delete-confirm">
             <p>‘{record.title}’을 삭제할까요?</p>

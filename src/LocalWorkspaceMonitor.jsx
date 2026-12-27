@@ -354,7 +354,7 @@ export default function LocalWorkspaceMonitor() {
                 ? "연결됨"
                 : connection === "offline"
                   ? "연결 끊김"
-                  : "연결 확인 중"}
+                  : null}
             </span>
             <span className="updated">
               마지막 갱신{" "}

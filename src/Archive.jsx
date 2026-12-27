@@ -601,7 +601,7 @@ function Panel({ client, owner, root, reviewRequest, onReviewCount, onReviewTopi
   );
   return (
     <main>
-      <fieldset disabled={busy}>
+      <fieldset disabled={busy} aria-busy={busy}>
         <header className="ar-header">
           <nav aria-label="아카이브">
             {tabs.map((label, i) => (
@@ -622,7 +622,7 @@ function Panel({ client, owner, root, reviewRequest, onReviewCount, onReviewTopi
             {(tab===0 || tab===2) && <button aria-label="새 문제 등록" onClick={()=>go(1)}><Icon name="plus"/>문제 등록</button>}
           </div>
         </header>
-        {(note || (busy && tab !== 3)) && <p role="status">{busy ? "처리 중…" : note}</p>}
+        {!busy && note && <p role="status">{note}</p>}
         {ready && (
           <>
             {tab === 0 && (

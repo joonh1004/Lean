@@ -128,10 +128,10 @@ function QuoteEditor({
     else if (wasConfirm.current) deleteButton.current?.focus();
     wasConfirm.current = confirm;
   }, [confirm]);
-  function attempt(message, action) {
+  function attempt(action) {
     if (isPending()) return;
     setError("");
-    void run(message, action, () => {
+    void run(true, action, () => {
       setError("저장하지 못했어요. 저장 설정을 확인하고 다시 시도해 주세요.");
     });
   }
@@ -140,7 +140,7 @@ function QuoteEditor({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (text.trim()) attempt("저장 중…", () => onSave(text));
+          if (text.trim()) attempt(() => onSave(text));
         }}
       >
         <h2>{title}</h2>
@@ -161,7 +161,6 @@ function QuoteEditor({
             {error}
           </p>
         )}
-        {pending && <p role="status">{pending}</p>}
         <div className="editor-actions">
           <div>
             {quote && (
@@ -215,7 +214,7 @@ function QuoteEditor({
                 className="danger"
                 type="button"
                 disabled={!!pending}
-                onClick={() => attempt("삭제 중…", onDelete)}
+                onClick={() => attempt(onDelete)}
               >
                 삭제 확인
               </button>
