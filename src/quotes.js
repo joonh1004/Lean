@@ -94,9 +94,20 @@ export function saveQuoteState(storage, state, expected) {
     throw error;
   }
 }
+function normalizeQuote(text) {
+  return text
+    .replace(/[\u200b\u2060\ufeff]/g, "")
+    .normalize("NFC")
+    .replace(/\r\n?/g, "\n")
+    .replace(/[\u00a0\u202f]/g, " ")
+    .replace(/[‘’]/g, "'")
+    .replace(/[“”]/g, '"')
+    .trimEnd();
+}
 export function canEnter(input, text, composing = false) {
-  const normalize = (s) => s.normalize("NFC").replace(/\r\n?/g, "\n");
-  return !composing && !!text && normalize(input) === normalize(text);
+  if (composing || !text) return false;
+  const expected = normalizeQuote(text);
+  return !!expected && normalizeQuote(input) === expected;
 }
 export function completeDay(state, day, input, composing = false) {
   const assigned = state.days[day];

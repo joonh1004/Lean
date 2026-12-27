@@ -167,6 +167,33 @@ test("storage write failure never claims completed entry", async ({ page }) => {
   await expect(page.getByRole("blockquote")).toBeVisible();
   expect(await page.evaluate((k) => localStorage.getItem(k), key)).toBe(null);
 });
+test("daily gate: explicit start commits the matching last Korean syllable", async ({ page }) => {
+  await page.route("**/src/SyncPanel.jsx*", route => route.fulfill({
+    contentType: "text/javascript",
+    body: "export default function SyncPanel({ children }) { return children(true); }",
+  }));
+  await page.addInitScript((key) => {
+    localStorage.setItem(key, JSON.stringify({
+      version: 1, quotes: [{ id: "one", text: "한\u00a0걸음\u200b" }],
+      days: {}, bag: [], lastId: null,
+    }));
+  }, key);
+  await page.goto("http://127.0.0.1:5173");
+  const field = page.getByRole("textbox", { name: "문구 입력" });
+  const start = page.getByRole("button", { name: "시작", exact: true });
+  await field.fill("한 거");
+  await expect(start).toBeDisabled();
+  await field.dispatchEvent("compositionstart");
+  await field.fill("한 걸음");
+  await expect(start).toBeEnabled();
+  await field.dispatchEvent("keydown", { key: "Enter", isComposing: true });
+  await expect(field).toBeFocused();
+  await start.click();
+  await expect(page.getByRole("navigation", { name: "주 메뉴" })).toBeVisible();
+  const state = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), key);
+  expect(Object.values(state.days)[0].completed).toBe(true);
+  expect(state.quotes[0].text).toBe("한\u00a0걸음\u200b");
+});
 test("daily gate: fixed on reload, Korean composition, explicit start, persisted completion, today to actual calendar", async ({
   page,
 }) => {
@@ -185,7 +212,8 @@ test("daily gate: fixed on reload, Korean composition, explicit start, persisted
   await field.dispatchEvent("compositionstart");
   await field.fill(text);
   await expect(field).toBeFocused();
-  await expect(start).toBeDisabled();
+  await expect(start).toBeEnabled();
+  await field.dispatchEvent("keydown", { key: "Enter", isComposing: true });
   expect(
     await page.evaluate(
       (k) => JSON.parse(localStorage.getItem(k)).days["2026-11-15"].completed,

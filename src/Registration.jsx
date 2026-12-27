@@ -1,9 +1,8 @@
 import {readFigure} from "./QuestionPaper";
-import { maxArchivePhotoBytes } from "./decodeArchiveImage";
+import { pastePhotos } from "./clipboardPhotos";
 import { createDraftStore } from "./scanDraftStore";
 import React, { useEffect, useRef, useState } from "react";
 import QuestionRegistration from "./QuestionRegistration";
-import ScanFeedback from "./ScanFeedback";
 import ScanQueueBar, { canSaveScan } from "./ScanQueueBar";
 import { createScanQueue } from "./scanQueue";
 import { photoHash, createScanHistory } from "./scanHistory";
@@ -159,12 +158,10 @@ export default function Registration({
         const sameDraft = rows.current.some(
           (x) => x.id !== id && x.converted && x.draft.photo === photo,
         );
-        if (!job.correction) {
-          if (await seen.saved(hash))
-            return { duplicate: true, archived: true, previous: job.previous };
-          if (job.group.has(hash) || sameDraft)
-            return { duplicate: true, previous: job.previous };
-        }
+        if (await seen.saved(hash))
+          return { duplicate: true, archived: true, previous: job.previous };
+        if (job.group.has(hash) || sameDraft)
+          return { duplicate: true, previous: job.previous };
         if (!live) return;
         if (!job.auto) return { status: "manual" };
         // A reload after dispatch must never bill a second time automatically.
@@ -173,17 +170,14 @@ export default function Registration({
           throw Error("임시 저장 후 다시 시도해 주세요.");
         const result = await ai("scan", {
           subject: row.draft.subject,
-          ...(job.correction && { correction: job.correction, previous_prompt: row.draft.prompt }),
         }, [
           photo,
         ]);
         if (!live) return;
-        const extractionId = crypto.randomUUID();
         if (!result?.prompt?.trim()) {
-          if (job.correction) throw Error("수정 결과를 읽을 수 없어요. 기존 추출본을 유지했어요.");
+          if (row.converted) throw Error("수정 결과를 읽을 수 없어요. 기존 추출본을 유지했어요.");
           return {
             status: "failed",
-            extractionId,
             failedPhoto: photo,
             error: "문제를 읽지 못했어요. 영역을 다시 선택해 주세요.",
           };
@@ -204,22 +198,18 @@ export default function Registration({
           converted.topic.length > 100 ||
           converted.answer.length > 1500
         ) {
-          if (job.correction) throw Error("수정 결과가 너무 길어요. 기존 추출본을 유지했어요.");
+          if (row.converted) throw Error("수정 결과가 너무 길어요. 기존 추출본을 유지했어요.");
           return {
             status: "failed",
-            extractionId,
             error: "한 문항만 선택해 주세요.",
           };
         }
         job.group.add(hash);
-        if (result.visual_review === "completed")
-          notify("에이전트가 표·그림을 검토했어요.");
         if (result.visual_review === "fallback")
           notify("에이전트 검토를 완료하지 못해 기존 추출 결과를 표시해요.");
         return {
           status: "ready",
           converted,
-          extractionId,
           draft: { ...find(id).draft, photo, ...converted },
           revision: find(id).revision + 1,
         };
@@ -264,6 +254,9 @@ export default function Registration({
                 !questions.some((q) => q.id === row.id),
             )
             .map((row) => {
+              if (row.job?.correction && !row.dispatched) {
+                return { ...row, job: null, status: row.converted ? "ready" : "manual" };
+              }
               if (row.dispatched)
                 return {
                   ...row,
@@ -317,16 +310,6 @@ export default function Registration({
   function enqueue(id, job) {
     patch(id, { job });
     pending.current.add(id, job);
-  }
-  function correctExtraction(extractionId, types) {
-    const row = rows.current.find((item) => item.extractionId === extractionId);
-    if (!row?.draft.photo || locked(row)) return;
-    enqueue(row.id, {
-      photo: row.draft.photo,
-      auto: true,
-      group: new Set(),
-      correction: [...types],
-    });
   }
   function receive(files, replace = false) {
     if (!files.length || busy) return;
@@ -404,46 +387,7 @@ export default function Registration({
         event.target.closest?.("input,textarea,[contenteditable]")
       )
         return;
-      const data = event.clipboardData;
-      const files = Array.from(data?.files || []).filter((f) =>
-        f.type.startsWith("image/"),
-      );
-      const entries = Array.from(data?.items || [])
-        .filter((i) => i.kind === "file" && i.type.startsWith("image/"))
-        .map((i) => i.getAsFile())
-        .filter(Boolean);
-      if (entries.length > files.length)
-        files.splice(0, files.length, ...entries);
-      if (files.length) {
-        event.preventDefault();
-        receive(files);
-        return;
-      }
-
-      const pasted = data?.getData("text/plain").trim();
-      const image = pasted?.match(/^data:image\/(jpeg|png|webp|gif|bmp|avif|heic|heif|tiff);base64,/i);
-      if (!image) return;
-      event.preventDefault();
-
-      const base64 = pasted.slice(image[0].length).replace(/[\r\n]/g, "");
-      if (base64.length > (maxArchivePhotoBytes / 3) * 4) {
-        notify("15MB 이하의 사진을 선택해 주세요.");
-        return;
-      }
-
-      let decoded;
-      try {
-        decoded = atob(base64);
-        if (!decoded.length) throw new Error("Empty image");
-      } catch {
-        notify("복사된 사진을 읽을 수 없어요. 원본 사진을 다시 복사하거나 첨부해 주세요.");
-        return;
-      }
-      const format = image[1].toLowerCase();
-      const bytes = Uint8Array.from(decoded, (char) => char.charCodeAt(0));
-      receive([new File([bytes], `붙여넣은 사진.${format === "jpeg" ? "jpg" : format}`, {
-        type: `image/${format}`,
-      })]);
+      pastePhotos(event, receive, notify);
     }
     doc.addEventListener("paste", paste);
     document.addEventListener("paste", paste);
@@ -483,14 +427,13 @@ export default function Registration({
       draft,
       original,
       converted: null,
-      extractionId: null,
       revision: current.revision + 1,
       status: "manual",
       error: "",
     });
   }
   function convert() {
-    if (locked(current) || current.converted || !current.draft.photo) return;
+    if (locked(current) || !current.draft.photo) return;
     history.current.refresh();
     enqueue(current.id, {
       photo: current.draft.photo,
@@ -602,7 +545,7 @@ export default function Registration({
           questions={questions}
           input={picker}
           blocked={
-            !!current.converted || current.draft.photo === current.failedPhoto
+            current.draft.photo === current.failedPhoto && !current.converted
           }
           draft={current.draft}
           change={changed}
@@ -612,13 +555,6 @@ export default function Registration({
           save={() => store([current])}
         />
       )}
-      <ScanFeedback
-        client={client}
-        owner={owner}
-        extractionId={locked(current) ? null : current.extractionId}
-        onCorrection={correctExtraction}
-        run={run}
-      />
     </section>
   );
 }

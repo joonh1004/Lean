@@ -97,6 +97,11 @@ test("matching is exact after NFC and line-ending normalization, never while com
     true,
   );
   assert.equal(mod.canEnter("한\r\n걸음.", "한\n걸음.", false), true);
+  assert.equal(mod.canEnter("한 걸음.", "한\u00a0걸음.\u200b"), true);
+  assert.equal(mod.canEnter("‘한 걸음’", "'한 걸음'"), true);
+  assert.equal(mod.canEnter("한 걸음.", "한 걸음.  \n"), true);
+  assert.equal(mod.canEnter("한걸음.", "한 걸음."), false);
+  assert.equal(mod.canEnter("", "\u200b"), false);
 });
 test("daily quote remains fixed without consuming rotation on refresh", async () => {
   const mod = await import("../src/quotes.js").catch(() => ({}));

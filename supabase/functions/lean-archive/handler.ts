@@ -1,12 +1,5 @@
-import { scanPrompt } from "./scan.ts";
+import { basePrompt } from "./scan.ts";
 import { reviewVisualScan } from "./agent-scan.ts";
-const correctionChecks = {
-  omission: "인쇄된 조건, 수식, 선택지와 표·그림이 누락됐는지 확인한다.",
-  addition: "다른 문항, 손글씨, 지어낸 값이나 설명을 제거한다.",
-  recognition: "원본 글자, 숫자, 기호와 표의 셀을 다시 판독한다.",
-  order: "원본의 읽는 순서대로 조건과 선택지를 배열한다.",
-  layout: "본문, 조건 상자와 시각 자료의 위치를 원본과 대조한다.",
-} as const;
 // Set only after the owner has confirmed the grading examples and rubric.
 import { starRubric } from "./star-rubric.ts";
 const routes = {
@@ -60,7 +53,7 @@ export async function handle(req: Request) {
       scan: task === "scan"
         ? [
           "선택한 한 문항의 인쇄된 출처를 본문과 분리한다. book_theme에는 해당 문제에 적용되는 Theme 값(예: 1~6), book_step에는 STEP 값(예: 2), problem_number에는 그 문항의 인쇄 번호만 앞자리 0까지 보존해 쓴다. Theme, STEP, 번 등의 라벨은 제외한다. 선택지·쪽수·이웃 문항 번호·필기와 혼동하지 않는다. 사진에 보이지 않거나 불명확한 정보는 각각 빈 문자열로 둔다. 추측하지 말고 출처 누락 때문에 문항이나 정답을 비우지 않는다.",
-          await scanPrompt(root!, headers, id),
+          basePrompt,
         ].join("\n")
         : "",
       grade:
@@ -68,22 +61,6 @@ export async function handle(req: Request) {
       exam:
         "후보 중 시험 목적과 오답 및 복습 시점에 맞게 count개를 중복 없이 고르고 번호 n을 우선순위 순으로 반환. 오답 횟수와 복습 기한, 유형 다양성을 고려한다. 오답양식은 stars를 재평가하지 말고 별점별 4,8,13,4,1개씩 순서대로 고른다. 별 2개는 오답 경험이 필수이며 나머지도 같은 난이도의 오답 문항을 우선한다.",
     };
-    if (task === "scan" && data?.correction !== undefined) {
-      const types = data.correction;
-      if (
-        !Array.isArray(types) || !types.length || types.length > 5 ||
-        types.some((type) =>
-          typeof type !== "string" || !Object.hasOwn(correctionChecks, type)
-        )
-      ) {
-        return reply({}, 400);
-      }
-      instructions.scan +=
-        "\n현재 사진을 아래 오류를 중심으로 재검토한다. 이전 추출본은 비교 자료로만 사용한다. 원본과 일치하는 내용은 유지하고, 원본 근거로 확인한 부분만 수정한다.\n" +
-        [...new Set(types)].map((type) =>
-          correctionChecks[type as keyof typeof correctionChecks]
-        ).join("\n");
-    }
     if (task === "scan" && starRubric) {
       instructions.scan +=
         "\n정답을 검산한 후 이 기준으로만 난이도를 1~5 정수 stars로 평가한다. 불명확하면 null. " +

@@ -164,13 +164,16 @@ function fitTextarea(element) {
 function QuoteGate({
   day, quote, error, onStorageError, onFinish, onAdd, onManage, sample,
 }) {
-  const [input, setInput] = useState(""),
-    [composing, setComposing] = useState(false);
+  const [input, setInput] = useState("");
   const { pending, isPending, run } = usePendingSubmission();
   const compositionRef = useRef(false),
     field = useRef(null);
   function updateInput(e) {
     if (!isPending()) setInput(e.currentTarget.value);
+  }
+  function finishComposition(e) {
+    compositionRef.current = false;
+    updateInput(e);
   }
   useLayoutEffect(() => {
     fitTextarea(field.current);
@@ -184,7 +187,8 @@ function QuoteGate({
     setInput("");
     field.current?.focus();
   }, [quote]);
-  const matched = canEnter(input, quote || "", composing);
+  // A final Hangul syllable can stay under composition until the user taps Start.
+  const matched = canEnter(input, quote);
   return (
     <div className="quote-stage">
       <section className="quote-panel" aria-label="오늘의 문구">
@@ -199,10 +203,12 @@ function QuoteGate({
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                if (canEnter(input, quote, compositionRef.current)) {
+                if (compositionRef.current) field.current.blur();
+                const value = field.current.value;
+                if (canEnter(value, quote, compositionRef.current)) {
                   void run(
                     "저장 중…",
-                    () => onFinish(input, compositionRef.current),
+                    () => onFinish(value, compositionRef.current),
                     onStorageError,
                   );
                 }
@@ -216,23 +222,18 @@ function QuoteGate({
                 disabled={!!pending}
                 onChange={updateInput}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing &&
+                      !compositionRef.current && matched) {
                     e.preventDefault();
-                    if (matched) {
-                      e.currentTarget.form.requestSubmit();
-                    }
+                    e.currentTarget.form.requestSubmit();
                   }
                 }}
                 onCompositionStart={() => {
                   if (isPending()) return;
                   compositionRef.current = true;
-                  setComposing(true);
                 }}
-                onCompositionEnd={(e) => {
-                  compositionRef.current = false;
-                  setComposing(false);
-                  updateInput(e);
-                }}
+                onCompositionEnd={finishComposition}
+                onBlur={finishComposition}
               />
               <div className="quote-actions">
                 <button

@@ -21,7 +21,6 @@ function equal(actual: unknown, expected: unknown) {
 async function invoke(
   task: Task,
   access = "admin",
-  counts: unknown = [],
   scanResult: typeof outputs.scan & { has_visual?: boolean } = outputs.scan,
   agent?: "ok" | "failure",
 ) {
@@ -54,16 +53,6 @@ async function invoke(
         url.searchParams.get("owner_id") === "eq.tester"
       ) {
         return Response.json([{ role: access }]);
-      }
-      if (
-        url.pathname === "/rest/v1/lean_scan_counts" &&
-        url.origin === env.SUPABASE_URL &&
-        url.searchParams.get("owner_id") === "eq.tester" &&
-        req.headers.get("authorization") === "Bearer test"
-      ) {
-        return counts === null
-          ? new Response(null, { status: 503 })
-          : Response.json(counts);
       }
       if (
         url.origin === "https://api.openai.com" &&
@@ -188,38 +177,11 @@ for (
   });
 }
 
-Deno.test("scan uses only ranked owner checks, never raw feedback or a second API call", async () => {
-  const { requests } = await invoke("scan", "admin", [
-    { kind: "recognition", hits: 5 },
-    { kind: "layout", hits: 1 },
-    { kind: "order", hits: 4 },
-    { kind: "untrusted", hits: 10 },
-    { kind: "omission", hits: 4 },
-  ]);
+Deno.test("extraction uses the base rules without reading rating history", async () => {
+  const { calls, requests } = await invoke("scan");
+  equal(calls.includes("/rest/v1/lean_scan_counts"), false);
   equal(requests.length, 1);
-  const text = String(requests[0].instructions);
-  equal(text.includes("untrusted"), false);
-  equal(
-    text.split("\n").filter((line) =>
-      line.endsWith("확인하세요.") || line.endsWith("대조하세요.")
-    ),
-    [
-      "글자와 기호가 원문과 일치하는지 대조하세요.",
-      "원문에서 빠진 내용이 있는지 확인하세요.",
-      "읽는 순서가 원문과 일치하는지 확인하세요.",
-    ],
-  );
-  for (const task of ["grade", "exam"] as const) {
-    equal(
-      (await invoke(task)).calls.includes("/rest/v1/lean_scan_counts"),
-      false,
-    );
-  }
-});
-Deno.test("no recorded errors and unavailable counts both use v6", async () => {
-  const base = (await invoke("scan")).requests[0].instructions;
-  equal(String(base).includes("낯선 양식"), true);
-  equal((await invoke("scan", "admin", null)).requests[0].instructions, base);
+  equal(String(requests[0].instructions).includes("낯선 양식"), true);
 });
 
 Deno.test("one Sol request transcribes, computes and checks the answer separately", async () => {
@@ -229,7 +191,7 @@ Deno.test("one Sol request transcribes, computes and checks the answer separatel
     answer: "② 3",
     stars: 1,
   };
-  const { body, requests } = await invoke("scan", "admin", [], scan);
+  const { body, requests } = await invoke("scan", "admin", scan);
   equal(requests.length, 1);
   equal(body, scan);
   const instructions = String(requests[0].instructions);
@@ -240,7 +202,7 @@ Deno.test("one Sol request transcribes, computes and checks the answer separatel
 });
 Deno.test("incomplete scans and oversized answers preserve the question without a guessed answer", async () => {
   for (const prompt of ["", "$x$ + [확인]", "[그림 확인] 길이는?", "1+1"]) {
-    const { body, requests } = await invoke("scan", "admin", [], {
+    const { body, requests } = await invoke("scan", "admin", {
       prompt,
       topic: "단원",
       answer: prompt === "1+1" ? "9".repeat(1501) : "3",
@@ -253,7 +215,7 @@ Deno.test("incomplete scans and oversized answers preserve the question without 
 
 Deno.test("scan returns the fixed rating in the same call", async () => {
   const candidate = { ...outputs.scan, stars: 5 };
-  const { body, requests } = await invoke("scan", "admin", [], candidate);
+  const { body, requests } = await invoke("scan", "admin", candidate);
   equal(body, candidate);
   equal(requests.length, 1);
   equal(String(requests[0].instructions).includes("두 가지 이상"), true);
@@ -269,7 +231,7 @@ Deno.test("scan separates printed source labels from the question in the same re
     book_step: "2",
     problem_number: "06",
   };
-  const { body, requests } = await invoke("scan", "admin", [], scan);
+  const { body, requests } = await invoke("scan", "admin", scan);
   equal(requests.length, 1);
   const format =
     (requests[0].text as { format: { schema: { required: string[] } } }).format;
@@ -286,12 +248,12 @@ Deno.test("blank and invalid source labels do not affect the extraction", async 
     book_step: "2".repeat(25),
     problem_number: " ",
   };
-  const { body } = await invoke("scan", "admin", [], scan);
+  const { body } = await invoke("scan", "admin", scan);
   equal(body, outputs.scan);
 });
 
 Deno.test("text and math only stay on Responses even when the agent key is configured", async () => {
-  const result = await invoke("scan", "admin", [], {
+  const result = await invoke("scan", "admin", {
     ...outputs.scan,
     has_visual: false,
   }, "ok");
@@ -300,7 +262,7 @@ Deno.test("text and math only stay on Responses even when the agent key is confi
   equal(result.calls.some((p) => p.startsWith("/v1/agents")), false);
 });
 Deno.test("visual scan sends one bounded agent session with the image and reads its final output", async () => {
-  const result = await invoke("scan", "admin", [], {
+  const result = await invoke("scan", "admin", {
     ...outputs.scan,
     has_visual: true,
   }, "ok");
@@ -321,7 +283,7 @@ Deno.test("visual scan sends one bounded agent session with the image and reads 
   );
 });
 Deno.test("agent failure preserves the Responses draft and never launches another session", async () => {
-  const result = await invoke("scan", "admin", [], {
+  const result = await invoke("scan", "admin", {
     ...outputs.scan,
     has_visual: true,
   }, "failure");

@@ -1,11 +1,12 @@
+import { pastePhotos } from "./clipboardPhotos";
+import { reviewSchedule } from "./reviewSchedule";
 import { questionSource, questionTitle } from "./questionTitle";
 import QuestionStars, { starsCss } from "./QuestionStars";
 import { planWrongExam, examCandidates, composeWrongExam } from "./wrongExam";
 import ArchiveFolders, { folderCss } from "./ArchiveFolders";
 import Registration from "./Registration";
 import { queueCss } from "./ScanQueueBar";
-import { feedbackCss } from "./ScanFeedback";
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import QuestionPaper from "./QuestionPaper";
 import { registrationCss } from "./QuestionRegistration";
@@ -34,6 +35,10 @@ img{display:block;max-width:100%;max-height:440px;margin:10px 0}
 p{white-space:pre-wrap;overflow-wrap:anywhere}
 [role=status]{color:#96420c;background:#fff4dd;padding:12px;border-radius:10px;position:sticky;top:0;z-index:2}
 .review-hint{border-left:3px solid #426999;background:#eff5ff;color:#25446d;border-radius:8px;padding:14px 18px;margin:16px 0}
+.review-decision{border-top:1px solid #dce4ee;padding-top:16px}
+.review-decision button{min-width:90px;min-height:44px;font-weight:700}
+.review-decision .pass{color:#146044;background:#e8f6f0;border-color:#c6e8dc}
+.review-decision .fail{color:#963831;background:#fff1ef;border-color:#f5d4ce}
 .review-hint p{margin:5px 0 0}
 fieldset{border:none;margin:0;padding:0;min-width:0}
 progress{accent-color:#305581;width:100%}
@@ -58,7 +63,6 @@ ${starsCss}
 .exam-counts .short{color:#9a4312}
 @media print{.exam-options{display:none}}
 
-${feedbackCss}
 .archive-library{display:grid;grid-template-columns:clamp(215px,22vw,310px) minmax(0,1fr);gap:22px;align-items:start}
 .archive-library .archive-folders{position:sticky;top:12px;overflow:auto;max-height:80vh;padding-right:12px;border-right:1px solid #dce4ee}
 .archive-library h2{overflow-wrap:anywhere}
@@ -148,20 +152,11 @@ function Panel({ client, owner, root }) {
     [response, V] = useState(""),
     [work, W] = useState(null),
     [grade, G] = useState(null);
-  const [missed, setMissed] = useState(false);
+  const answerPhoto = useRef(null);
   const [revealed, setRevealed] = useState(false);
-  function resetReview() {
-    setMissed(false);
-    clearGrade();
-  }
   function clearGrade() {
     setRevealed(false);
     G(null);
-  }
-  function receiveGrade(result) {
-    if (result.result === "wrong") setMissed(true);
-    setRevealed(false);
-    G(result);
   }
   const [mode, M] = useState(0),
     [paper, P] = useState([]),
@@ -224,19 +219,12 @@ function Panel({ client, owner, root }) {
     history.get(a.question_id).push(a);
   }
   const all = questions.map((q) => {
-    const logs = history.get(q.id) || [],
-      last = logs[0];
-    const streak = logs.findIndex((a) => !a.correct);
-    const delay = [1, 3, 7, 14, 30][
-      Math.min(4, Math.max(0, (streak < 0 ? logs.length : streak) - 1))
-    ];
+    const logs = history.get(q.id) || [];
     return {
       ...q,
       logs,
       wrong: logs.filter((a) => !a.correct).length,
-      due: last
-        ? Date.parse(last.created_at) + day * delay
-        : Date.parse(q.created_at),
+      ...reviewSchedule(q.created_at, logs),
     };
   });
   const visible = all.filter(q =>
@@ -277,7 +265,7 @@ function Panel({ client, owner, root }) {
     C(item);
     V("");
     W(null);
-    resetReview();
+    clearGrade();
     go(3);
   }
   async function save(draft,id) {
@@ -307,22 +295,19 @@ function Panel({ client, owner, root }) {
       .insert({
         owner_id: owner,
         question_id: current.id,
-        response,
+        response: response.trim() || (work ? "사진 답안" : ""),
         correct,
-        feedback: (revealed || grade?.result === "correct") && grade?.feedback
-          ? grade.feedback
-          : grade ? "AI 채점" : "직접 채점",
+        feedback: grade?.feedback || "직접 채점",
       })
       .select()
       .single();
     if (error) throw error;
     A([data, ...attempts]);
     C(null);
-    resetReview();
+    clearGrade();
     W(null);
     V("");
     go(3);
-    N("복습 기록을 저장했어요.");
   }
   const plan = planWrongExam(all.filter(q => q.subject === subject));
   const short = mode === 0 && plan.missing.some(Boolean);
@@ -397,11 +382,7 @@ function Panel({ client, owner, root }) {
           document.querySelector("dialog[open]")) return;
       if (event.currentTarget === document &&
           event.target.closest?.("input,textarea,[contenteditable]")) return;
-      const image = Array.from(event.clipboardData?.files ?? [])
-        .find((item) => item.type.startsWith("image/"));
-      if (!image) return;
-      event.preventDefault();
-      attachPhoto(image);
+      pastePhotos(event, ([image]) => attachPhoto(image), N);
     }
     // Focus may still be in the workspace when the archive is reopened.
     doc.addEventListener("paste", paste);
@@ -411,22 +392,18 @@ function Panel({ client, owner, root }) {
       document.removeEventListener("paste", paste);
     };
   }, [root, ready, busy, tab, current]);
-  function file(label, ref) {
-    return (
-      <label hidden={!!ref}>
-        {label}
-        <input
-          ref={ref}
-          type="file"
-          accept="image/*"
-          onChange={(e) => {
-            const f = e.target.files[0];
-            e.target.value = "";
-            if (f) attachPhoto(f);
-          }}
-        />
-      </label>
+  async function checkAnswer() {
+    const result = await ai(
+      "grade",
+      {
+        prompt: current.prompt,
+        answer: current.answer,
+        response,
+        photos: [current.photo && "문제", work && "학생 풀이"].filter(Boolean),
+      },
+      [current.photo, work].filter(Boolean),
     );
+    G(result);
   }
   const question = (q, number) => (
     <>
@@ -480,7 +457,7 @@ function Panel({ client, owner, root }) {
           </div>
           <button onClick={() => run(load)}>새로고침</button>
         </header>
-        {(note || busy) && <p role="status">{busy ? "처리 중…" : note}</p>}
+        {(note || (busy && tab !== 3)) && <p role="status">{busy ? "처리 중…" : note}</p>}
         {ready && (
           <>
             {tab === 0 && (
@@ -556,7 +533,7 @@ function Panel({ client, owner, root }) {
                         <div className="bank-stats">
                           <span>풀이 <b>{q.logs.length}회</b></span>
                           <span>오답 <b>{q.wrong}회</b></span>
-                          <em>{q.due <= now ? "복습 가능" : new Date(q.due).toLocaleDateString()+" 복습"}</em>
+                          <em>{q.mastered ? "복습 완료" : q.due <= now ? "복습 가능" : new Date(q.due).toLocaleDateString()+" 복습"}</em>
                         </div>
                         <div className="bank-actions">
                           <button className="main" onClick={()=>run(()=>start(q))}>문제 풀기</button>
@@ -605,56 +582,36 @@ function Panel({ client, owner, root }) {
                         }}
                       />
                     </label>
-                    {file("손풀이 사진 (저장 안 됨)")}
-                    {work && (
-                      <>
-                        <img src={work} alt="손풀이" />
-                        <button
-                          onClick={() => {
-                            W(null);
-                            clearGrade();
-                          }}
-                        >
-                          사진 제거
-                        </button>
-                      </>
-                    )}
-                    {missed && current.purpose?.trim() && !revealed && grade?.result !== "correct" && (
-                      <div className="review-hint" aria-live="polite">
-                        <strong>힌트</strong>
-                        <p>{current.purpose}</p>
-                      </div>
-                    )}
+                    <div className="tools">
+                      <input
+                        ref={answerPhoto}
+                        type="file"
+                        accept="image/*"
+                        aria-label="답안 사진"
+                        onChange={(event) => {
+                          const file = event.target.files[0];
+                          event.target.value = "";
+                          if (file) attachPhoto(file);
+                        }}
+                      />
+                      <button className="soft" onClick={() => answerPhoto.current.click()}>
+                        {work ? "사진 변경" : "답안 사진 선택"}
+                      </button>
+                      {work && (
+                        <button onClick={() => { W(null); clearGrade(); }}>사진 제거</button>
+                      )}
+                      <small>사진은 채점에만 사용해요.</small>
+                    </div>
+                    {work && <img src={work} alt="답안 사진" />}
                     <div className="tools">
                       <button
-                        className="soft"
-                        disabled={(!response.trim() && !work) || !!grade && grade.result !== "unsure"}
-                        onClick={() =>
-                          run(async () =>
-                            receiveGrade(
-                              await ai(
-                                "grade",
-                                {
-                                  prompt: current.prompt,
-                                  answer: current.answer,
-                                  response,
-                                  photos: [
-                                    current.photo && "문제",
-                                    work && "학생 풀이",
-                                  ].filter(Boolean),
-                                },
-                                [current.photo, work].filter(Boolean),
-                              ),
-                            ),
-                          )
-                        }
+                        className="main"
+                        disabled={(!response.trim() && !work) || (!!grade && grade.result !== "unsure")}
+                        onClick={() => run(checkAnswer)}
                       >
-                        AI 채점
+                        채점
                       </button>
-                      {!missed && grade?.result !== "correct" && (
-                        <button onClick={() => setMissed(true)}>직접 오답 판정</button>
-                      )}
-                      {(missed || grade?.result === "correct") && !revealed && (
+                      {!revealed && (
                         <button onClick={() => setRevealed(true)}>정답 확인</button>
                       )}
                     </div>
@@ -663,11 +620,16 @@ function Panel({ client, owner, root }) {
                         {{ correct: "정답", wrong: "오답", unsure: "판단 보류" }[grade.result]}
                       </p>
                     )}
+                    {grade?.result === "wrong" && current.purpose?.trim() && !revealed && (
+                      <div className="review-hint">
+                        <strong>힌트</strong>
+                        <p>{current.purpose}</p>
+                      </div>
+                    )}
                     {revealed && (
                       <div className="review-answer">
-                        {current.answer && <p>정답 · {current.answer}</p>}
+                        <p>{current.answer ? "정답 · " + current.answer : "정답 미등록"}</p>
                         {grade?.feedback && <p>{grade.feedback}</p>}
-                        {!current.answer && !grade?.feedback && <p>정답 미등록</p>}
                         {current.photo && (
                           <details>
                             <summary>원본 사진</summary>
@@ -676,18 +638,10 @@ function Panel({ client, owner, root }) {
                         )}
                       </div>
                     )}
-                    <div className="tools">
-                      <button
-                        className="main"
-                        onClick={() => run(() => mark(true))}
-                      >
-                        정답으로 기록
-                      </button>
-                      {missed && (
-                        <button onClick={() => run(() => mark(false))}>
-                          오답으로 기록
-                        </button>
-                      )}
+                    <div className="tools review-decision">
+                      <strong>최종 기록</strong>
+                      <button className="pass" onClick={() => run(() => mark(true))}>Pass</button>
+                      <button className="fail" onClick={() => run(() => mark(false))}>Fail</button>
                     </div>
                   </article>
                 )}
