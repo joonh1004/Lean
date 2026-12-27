@@ -18,6 +18,10 @@ export default function Repository({ store, commit, initialSelection = null, pro
   const [bankOpen, setBankOpen] = useState(false);
   const folders = store.folders || [],
     resources = store.records.filter((r) => ["note", "link"].includes(r.type));
+  const counts = new Map();
+  for (const record of resources) {
+    counts.set(record.folderId, (counts.get(record.folderId) ?? 0) + 1);
+  }
   const [folder, setFolder] = useState("all"),
     [query, setQuery] = useState(""),
     [selected, setSelected] = useState(initialSelection),
@@ -38,8 +42,7 @@ export default function Repository({ store, commit, initialSelection = null, pro
     return () => media.removeEventListener("change", change);
   }, []);
   useEffect(() => heading.current?.focus(), []);
-  const selectedRecord = resources.find((r) => r.id === selected),
-    activeFolder = folders.find((f) => f.id === folder);
+  const activeFolder = folders.find((f) => f.id === folder);
   const path = folder === "all" ? "전체" : folderPath(folders, folder),
     parts = path.split(" / "),
     shortPath =
@@ -52,6 +55,8 @@ export default function Repository({ store, commit, initialSelection = null, pro
         )
       : folder === "all" || r.folderId === folder,
   );
+  const selectedRecord = resources.find((r) => r.id === selected) ??
+    (!small ? visible[0] : null);
   async function apply(next) {
     try {
       await commit(next);
@@ -149,9 +154,10 @@ export default function Repository({ store, commit, initialSelection = null, pro
                   setDetailOpen(false);
                 }}
               >
-                {folder === f.id ? "▸" : "▱"}{" "}
+                <i className="repo-folder-icon" aria-hidden="true" />
                 {folder !== f.id && depth > 2 ? "… " : ""}
                 {f.name}
+                <small aria-hidden="true">{counts.get(f.id) || 0}</small>
               </button>
             </div>
             {children && open && tree(f.id, depth + 1)}
@@ -210,7 +216,7 @@ export default function Repository({ store, commit, initialSelection = null, pro
         <div className="repo-relationships">
           <div>
             <h3>연결</h3>
-            <button onClick={() => setModal({ type: "connect" })}>
+            <button onClick={() => setModal({ type: "connect", resource: record })}>
               할 일·일정 연결
             </button>
           </div>
@@ -249,30 +255,20 @@ export default function Repository({ store, commit, initialSelection = null, pro
             onClick={() => { if (!problemSave.isPending()) setBankOpen(open => !open); }}>
             문제은행
           </button>
-          {!bankOpen && <>
-          <button
-            onClick={() =>
-              setModal({
-                type: "folder",
-                parentId: folder === "all" ? null : folder,
-              })
-            }
-          >
-            폴더 추가
-          </button>
-          <button
-            className="add-record"
-            onClick={() => setModal({ type: "record", record: null })}
-          >
-            기록 추가
-          </button>
-          </>}
         </div>
       </header>
       {bankOpen ? <ProblemBank problemSave={problemSave} /> : <>
       <div className="repository-surface">
         <nav className="folder-pane" aria-label="폴더 탐색">
-          <h2>폴더</h2>
+          <div className="repo-folder-heading">
+            <h2>폴더</h2>
+            <button
+              aria-label="폴더 추가"
+              onClick={() => setModal({type: "folder", parentId: folder === "all" ? null : folder})}
+            >
+              ＋ 폴더
+            </button>
+          </div>
           {[
             ["all", "전체"],
             [null, "저장소"],
@@ -292,9 +288,10 @@ export default function Repository({ store, commit, initialSelection = null, pro
             </button>
           ))}
           {tree()}
+          <button className="add-record" aria-label="기록 추가" onClick={() => setModal({ type: "record", record: null })}>＋ 기록 추가</button>
         </nav>
         <div className="repo-list-pane">
-          <div className="repo-path">
+          {folder !== "all" && <div className="repo-path">
             <span>{shortPath}</span>
             {activeFolder && (
               <button
@@ -305,7 +302,7 @@ export default function Repository({ store, commit, initialSelection = null, pro
                 폴더 수정
               </button>
             )}
-          </div>
+          </div>}
           {parts.length > 3 && (
             <details className="full-path">
               <summary>전체 경로</summary>
@@ -313,8 +310,7 @@ export default function Repository({ store, commit, initialSelection = null, pro
             </details>
           )}
           <label className="repo-search">
-            전체 검색
-            <input value={query} onChange={(e) => setQuery(e.target.value)} />
+            <input aria-label="전체 검색" placeholder="기록 검색" value={query} onChange={(e) => setQuery(e.target.value)} />
           </label>
           {normalized && (
             <div className="search-state">
@@ -326,9 +322,9 @@ export default function Repository({ store, commit, initialSelection = null, pro
               const recordPath = folderPath(folders, record.folderId);
               return (
                 <button
-                  className={`repo-record ${selected === record.id ? "selected" : ""}`}
+                  className={`repo-record ${selectedRecord?.id === record.id ? "selected" : ""}`}
                   key={record.id}
-                  aria-pressed={selected === record.id}
+                  aria-pressed={selectedRecord?.id === record.id}
                   aria-label={`기록 선택 ${kindLabel(record.type)} ${record.title} ${recordPath}`}
                   onClick={() => {
                     setSelected(record.id);
@@ -389,7 +385,7 @@ export default function Repository({ store, commit, initialSelection = null, pro
           ) : modal.type === "connect" ? (
             <RelationChoices
               store={store}
-              resource={selectedRecord}
+              resource={modal.resource}
               onConnect={connect}
               onCancel={() => setModal(null)}
             />

@@ -3,7 +3,6 @@ import {
   createWorkspaceMonitor,
   pendingMonitor,
 } from "./workspaceMonitorState.js";
-import "./workspace-dashboard.css";
 
 const roles = {
   maker: {
@@ -152,7 +151,7 @@ function LastObservation({ record, className }) {
   );
 }
 
-function Agent({ id, role, record, live }) {
+function Agent({ id, role, record, live, selected, onSelect }) {
   const state = live ? stateOf(record?.state) : "unknown";
   return (
     <article
@@ -168,7 +167,9 @@ function Agent({ id, role, record, live }) {
         </svg>
       </div>
       <div className="agent-title">
-        <h4>{role.name}</h4>
+        <h4>
+          <button aria-pressed={selected} onClick={onSelect}>{role.name}</button>
+        </h4>
         <p>{role.role}</p>
       </div>
       <div className="agent-info">
@@ -279,12 +280,19 @@ function History({ history }) {
 }
 
 function Delegation({ jobs, live }) {
+  const [runningOnly, setRunningOnly] = useState(false);
   return (
     <section className="panel jobs-panel" aria-labelledby="lean-monitor-jobs">
-      <PanelHeading id="lean-monitor-jobs" label="백그라운드 작업" />
+      <PanelHeading id="lean-monitor-jobs" label="백그라운드 작업">
+        {live && (
+          <button aria-pressed={runningOnly} onClick={() => setRunningOnly(!runningOnly)}>
+            {runningOnly ? "전체 보기" : "실행 중만"}
+          </button>
+        )}
+      </PanelHeading>
       <div className="job-groups">
         {roleEntries.map(([id, role]) => {
-          const owned = jobs.filter((job) => job.owner === id);
+          const owned = jobs.filter((job) => job.owner === id && (!live || !runningOnly || job.state === "running"));
           return (
             <section
               className="job-group"
@@ -309,7 +317,7 @@ function Delegation({ jobs, live }) {
                 </ul>
               ) : (
                 <p className="job-empty">
-                  {live ? "관측된 작업 없음" : "현재 작업을 확인할 수 없음"}
+                  {!live ? "현재 작업을 확인할 수 없음" : runningOnly ? "실행 중인 작업 없음" : "관측된 작업 없음"}
                 </p>
               )}
             </section>
@@ -324,6 +332,8 @@ export default function LocalWorkspaceMonitor() {
   const { connection, observedAt, agents, jobs, history, handoffs } =
     useMonitorStatus();
   const live = connection === "live";
+  const [selectedAgent, selectAgent] = useState(null);
+  const active = selectedAgent ?? agents.find((agent) => agent.state === "running")?.id;
   const agentById = new Map(agents.map((agent) => [agent.id, agent]));
   return (
     <div className="lean-monitor" data-connection={connection}>
@@ -401,15 +411,24 @@ export default function LocalWorkspaceMonitor() {
                     id={id}
                     role={role}
                     record={agentById.get(id)}
+                    selected={id === active}
+                    onSelect={() => selectAgent(id === selectedAgent ? null : id)}
                     live={live}
                   />
                 ))}
               </div>
             </div>
+            {selectedAgent && (
+              <p className="selected-summary">
+                {roles[selectedAgent].role} · {roles[selectedAgent].name} · {live
+                  ? agentById.get(selectedAgent)?.stage ?? "표시할 단계 없음"
+                  : "연결 확인 필요"}
+              </p>
+            )}
           </section>
+          <Delegation jobs={jobs} live={live} />
           <History history={history} />
         </div>
-        <Delegation jobs={jobs} live={live} />
       </div>
     </div>
   );

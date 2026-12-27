@@ -1,12 +1,14 @@
 import React, { useState, useRef, useEffect } from "react";
 import Modal from "./Modal";
 import { useQuotes } from "./QuoteContext";
-import { addQuote, editQuote, removeQuote } from "./quotes";
+import { canEnter, addQuote, editQuote, removeQuote } from "./quotes";
 import "./quote-library.css";
 import { useEditorSession, usePendingSubmission } from "./useEditorSession.js";
 export default function QuoteLibrary({ onReturn }) {
   const { state, day, commit } = useQuotes();
   const [editor, setEditor, closeEditor] = useEditorSession();
+  const today = state.days[day];
+  const [practice, setPractice] = useState(false);
   const heading = useRef(null),
     focusHeading = useRef(true);
   useEffect(() => {
@@ -22,28 +24,44 @@ export default function QuoteLibrary({ onReturn }) {
           명언
         </h1>
         <div>
-          {onReturn && <button onClick={onReturn}>문구 입력으로</button>}
-          <button className="primary" onClick={() => setEditor({})}>
-            추가
+          {onReturn && !today && <button onClick={onReturn}>문구 입력으로</button>}
+          <button className="primary" aria-label="추가" onClick={() => setEditor({})}>
+            ＋ 명언 추가
           </button>
         </div>
       </header>
-      {state.quotes.length ? (
-        <div className="quote-list">
-          {state.quotes.map((q) => (
-            <article className="quote-row" key={q.id}>
-              <p>{q.text}</p>
-              {state.days[day]?.id === q.id &&
-                state.days[day]?.text === q.text && (
-                  <span className="sample">오늘</span>
-                )}
-              <button onClick={() => setEditor({ quote: q })}>수정</button>
-            </article>
-          ))}
-        </div>
-      ) : (
-        <p className="empty">저장한 문구 없음</p>
-      )}
+      <div className="quote-layout">
+        {today && (
+          <section className="quote-today">
+            <h2>오늘의 명언</h2>
+            <div className="quote-glass">
+              <p>{today.text}</p>
+              <button onClick={onReturn || (() => setPractice(true))}>
+                {onReturn ? "문구 입력으로" : "문구 입력"}<span aria-hidden="true">→</span>
+              </button>
+            </div>
+          </section>
+        )}
+        <section className="quote-collection">
+          <h2>내 명언</h2>
+          {state.quotes.length ? (
+            <div className="quote-list">
+              {state.quotes.map((q) => (
+                <article className="quote-row" key={q.id}>
+                  <p>{q.text}</p>
+                  {today?.id === q.id && today.text === q.text && (
+                    <span className="sample">오늘</span>
+                  )}
+                  <button onClick={() => setEditor({ quote: q })}>수정</button>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <p className="empty">저장한 문구 없음</p>
+          )}
+        </section>
+      </div>
+      {practice && today && <QuotePractice text={today.text} onClose={() => setPractice(false)} />}
       {editor && (
         <QuoteEditor
           completed={state.days[day]?.completed}
@@ -66,6 +84,26 @@ export default function QuoteLibrary({ onReturn }) {
         />
       )}
     </section>
+  );
+}
+function QuotePractice({ text, onClose }) {
+  const [input, setInput] = useState("");
+  const matched = canEnter(input, text);
+  return (
+    <Modal title="오늘의 문구" onClose={onClose}>
+      <h2>오늘의 문구</h2>
+      <p className="quote-practice-copy">{text}</p>
+      <textarea
+        data-autofocus
+        aria-label="문구 입력"
+        value={input}
+        onChange={(event) => setInput(event.currentTarget.value)}
+      />
+      <div className="editor-actions">
+        <span role="status">{matched ? "문구가 일치해요." : ""}</span>
+        <button className="primary" onClick={onClose}>{matched ? "완료" : "닫기"}</button>
+      </div>
+    </Modal>
   );
 }
 function QuoteEditor({

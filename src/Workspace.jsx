@@ -1,7 +1,8 @@
 import Archive from "./Archive.jsx";
 import { memberName } from "./workspaceStorage.js";
-import { AccountButton } from "./Login.jsx";
-import StudySchedule from "./StudySchedule";
+import WorkspaceNav from "./WorkspaceNav.jsx";
+import { splitLesson } from "./studyCatalog.js";
+import StudySchedule, { getScheduleSummary } from "./StudySchedule";
 import QuoteLibrary from "./QuoteLibrary";
 import WorkspaceDashboard from "./WorkspaceDashboard";
 import React, { useState, useRef, useEffect } from "react";
@@ -22,8 +23,39 @@ import RelationChoices from "./RelationChoices";
 import { linkResource, unlinkResource } from "./repository";
 import { useEditorSession } from "./useEditorSession.js";
 import "./editor.css";
+function TodayFocus({ today, reviewCount, reviewTopic, openReview, openSchedule }) {
+  const [clock, tick] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => tick(new Date()), 30000);
+    return () => clearInterval(timer);
+  }, []);
+  const { now, upcoming } = React.useMemo(() => getScheduleSummary(clock), [clock]);
+  const lesson = now?.value ? now : upcoming;
+  return (
+    <section className="day-focus">
+      <div>
+        <h2>{lesson && lesson === now ? "진행 중인 수업" : "다음 수업"}</h2>
+        <strong>{lesson ? splitLesson(lesson.value)[0] : "수업 없음"}</strong>
+        {lesson && <p>
+          {lesson.date !== today && lesson.date.slice(5).replace("-", "/") + " · "}
+          {lesson.r.name}　{lesson.r.start} – {lesson.r.end}
+        </p>}
+      </div>
+      <div className="day-glass">
+        <h2>{openReview ? "오늘의 복습" : "주간 시간표"}</h2>
+        {openReview && reviewCount != null && <p>남은 문항 {reviewCount}개{reviewTopic && " · " + reviewTopic}</p>}
+        <button onClick={openReview || openSchedule}>
+          {openReview ? "복습 열기" : "시간표 열기"}<span aria-hidden="true">→</span>
+        </button>
+      </div>
+    </section>
+  );
+}
+
 export default function Workspace({ client, owner, isAdmin, sampleTasks, sampleEvents, problemSave }) {
-  const [archiveOpened, setArchiveOpened] = useState(false);
+  const [reviewCount, setReviewCount] = useState(null);
+  const [reviewTopic, setReviewTopic] = useState("");
+  const [reviewRequest, setReviewRequest] = useState(0);
   const sampleView = isAdmin &&
     new URLSearchParams(location.search).get("view") === "calendar-sample";
   const [view, setView] = useState(sampleView ? "calendar" : "today"),
@@ -299,108 +331,27 @@ export default function Workspace({ client, owner, isAdmin, sampleTasks, sampleE
       </div>
     );
   }
+  function navigate(next) {
+    if (problemSave.isPending()) return;
+    if (next === "calendar") return calendar();
+    if (next === "repository") setResourceSelection(null);
+    setDetail(false);
+    setView(next);
+  }
+
+  function openReview() {
+    if (problemSave.isPending()) return;
+    setReviewRequest(value => value + 1);
+    navigate("archive");
+  }
+
+  const selectedItems = items.filter(item => item.date === selected);
+  const todayTasks = tasks.filter(item => item.date === today);
+  const completed = todayTasks.filter(item => item.done).length;
   return (
-    <div className="shell">
-      <aside inert={surface ? "" : undefined}>
-        <a className="brand" href="#">
-          j<span>·</span>
-        </a>
-        <div className="workspace-name">
-          {memberName}
-        </div>
-        <nav aria-label="주 메뉴">
-          <button
-            className={view === "today" ? "nav-current" : "nav-item"}
-            aria-current={view === "today" ? "page" : undefined}
-            disabled={!!problemSave.pending}
-            onClick={() => {
-              if (problemSave.isPending()) return;
-              setDetail(false);
-              setView("today");
-            }}
-          >
-            오늘
-          </button>
-          <button
-            className={view === "study" ? "nav-current" : "nav-item"}
-            aria-current={view === "study" ? "page" : undefined}
-            disabled={!!problemSave.pending}
-            onClick={() => {
-              if (problemSave.isPending()) return;
-              setDetail(false);
-              setView("study");
-            }}
-          >
-            시간표
-          </button>
-          <button
-            className={view === "calendar" ? "nav-current" : "nav-item"}
-            aria-current={view === "calendar" ? "page" : undefined}
-            disabled={!!problemSave.pending}
-            onClick={() => calendar()}
-          >
-            캘린더
-          </button>
-          {isAdmin && <>
-            <button
-              className={view === "repository" ? "nav-current" : "nav-item"}
-              aria-current={view === "repository" ? "page" : undefined}
-              disabled={!!problemSave.pending}
-              onClick={() => {
-                if (problemSave.isPending()) return;
-                setResourceSelection(null);
-                setDetail(false);
-                setView("repository");
-              }}
-            >
-              저장소
-            </button>
-            <button
-              className={view === "archive" ? "nav-current" : "nav-item"}
-              aria-current={view === "archive" ? "page" : undefined}
-              disabled={!!problemSave.pending}
-              onClick={() => {
-                if (problemSave.isPending()) return;
-                setArchiveOpened(true);
-                setDetail(false);
-                setView("archive");
-              }}
-            >
-              아카이브
-            </button>
-            <button
-              className={view === "quotes" ? "nav-current" : "nav-item"}
-              aria-current={view === "quotes" ? "page" : undefined}
-              disabled={!!problemSave.pending}
-              onClick={() => {
-                if (problemSave.isPending()) return;
-                setDetail(false);
-                setView("quotes");
-              }}
-            >
-              명언
-            </button>
-            <button
-              className={view === "dashboard" ? "nav-current" : "nav-item"}
-              aria-current={view === "dashboard" ? "page" : undefined}
-              disabled={!!problemSave.pending}
-              onClick={() => {
-                if (problemSave.isPending()) return;
-                setDetail(false);
-                setView("dashboard");
-              }}
-            >
-              작업 대시보드
-            </button>
-          </>}
-        </nav>
-        <div className="sidebar-bottom">
-          <AccountButton className="avatar" />
-          <span>
-            {memberName}
-          </span>
-        </div>
-      </aside>
+    <div className="shell lean-workspace">
+      <WorkspaceNav view={view} isAdmin={isAdmin} navigate={navigate}
+        disabled={!!problemSave.pending} inert={surface ? "" : undefined} />
       <main inert={surface ? "" : undefined}>
         {data.error && (
           <p className="storage-error" role="alert">
@@ -410,9 +361,10 @@ export default function Workspace({ client, owner, isAdmin, sampleTasks, sampleE
             )}
           </p>
         )}
-        {isAdmin && archiveOpened && (
+        {isAdmin && client && owner && (
           <section hidden={view !== "archive"} aria-label="수학 아카이브">
-            <Archive client={client} owner={owner} />
+            <Archive client={client} owner={owner} displayName={memberName}
+              reviewRequest={reviewRequest} onReviewCount={setReviewCount} onReviewTopic={setReviewTopic} />
           </section>
         )}
         {isAdmin && view === "archive" ? null : view === "study" ? (
@@ -432,7 +384,10 @@ export default function Workspace({ client, owner, isAdmin, sampleTasks, sampleE
               </div>
               {stamp && <span className="sample">{stamp}</span>}
             </header>
-            <StudySchedule onOpen={() => setView("study")} />
+            <div className="today-board">
+              <TodayFocus today={today} reviewCount={reviewCount} reviewTopic={reviewTopic}
+                openReview={isAdmin ? openReview : null} openSchedule={() => navigate("study")} />
+              <StudySchedule onOpen={() => navigate("study")} />
             <div className="today-columns">
               {[
                 ["task", "할 일", tasks],
@@ -463,8 +418,15 @@ export default function Workspace({ client, owner, isAdmin, sampleTasks, sampleE
                   ) : (
                     <p className="empty">{label} 없음</p>
                   )}
+                  {type === "task" && todayTasks.length > 0 && (
+                    <div className="day-progress">
+                      <progress aria-label="할 일 완료" value={completed} max={todayTasks.length} />
+                      {completed} / {todayTasks.length} 완료
+                    </div>
+                  )}
                 </section>
               ))}
+            </div>
             </div>
           </section>
         ) : isAdmin && view === "repository" ? (
@@ -479,6 +441,7 @@ export default function Workspace({ client, owner, isAdmin, sampleTasks, sampleE
             <p className="empty">저장소를 불러오지 못했어요.</p>
           )
         ) : (
+          <div className="calendar-board">
           <section className="calendar" aria-label="월간 캘린더">
             <div className="toolbar">
               <div className="month-nav">
@@ -585,6 +548,23 @@ export default function Workspace({ client, owner, isAdmin, sampleTasks, sampleE
               })}
             </div>
           </section>
+          <section className="calendar-summary">
+            <h2>{selected ? Number(selected.slice(5, 7)) + "월 " + Number(selected.slice(8)) + "일" : "날짜 선택"}</h2>
+            {selected && <>
+              <p>{mode} · {selectedItems.length}개</p>
+              {selectedItems.map(item => (
+                <div key={item.id}>
+                  <small>{item.time || item.subject}</small>
+                  <strong>{item.title}</strong>
+                </div>
+              ))}
+              <button onClick={event => {
+                opener.current = event.currentTarget;
+                setDetail(true);
+              }}>상세 보기 →</button>
+            </>}
+          </section>
+          </div>
         )}
       </main>
       {surface && (

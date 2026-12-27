@@ -6,6 +6,7 @@ import SyncPanel from "./SyncPanel.jsx";
 import { createDailyEntryState } from "./dailyEntryState.js";
 import "./style.css";
 import "./flow.css";
+import "./workspace-theme.css";
 const titles = [
   "미적분 오답 정리와 풀이 과정 비교 — 치환적분부터 부분적분까지",
   "지문 분석",

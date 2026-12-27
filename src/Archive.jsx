@@ -1,3 +1,5 @@
+import glassUrl from "./lean-glass.webp";
+import archiveStyles from "./archiveDashboard.css?raw";
 import { pastePhotos } from "./clipboardPhotos";
 import { reviewSchedule } from "./reviewSchedule";
 import { questionSource, questionTitle } from "./questionTitle";
@@ -68,8 +70,162 @@ ${starsCss}
 .archive-library h2{overflow-wrap:anywhere}
 @media(max-width:760px){.archive-library{grid-template-columns:minmax(0,1fr);gap:12px}.archive-library .archive-folders{position:static;max-height:32vh;border-right:none;border-bottom:1px solid #dce4ee;padding:0 0 10px}}
 
+${archiveStyles}
 </style><body><div id="root"></div></body></html>`;
-export default function Archive({ client, owner }) {
+const tabs = ["학습 통계", "문제 등록", "보관함", "복습", "문항지"];
+const icons = {
+  stats: (
+    <>
+      <rect x="3" y="11" width="4" height="10" rx="1.4" />
+      <rect x="10" y="4" width="4" height="17" rx="1.4" />
+      <rect x="17" y="8" width="4" height="13" rx="1.4" />
+    </>
+  ),
+  add: (
+    <>
+      <rect x="3" y="3" width="18" height="18" rx="5" />
+      <path className="cut" d="M7.5 12h9M12 7.5v9" />
+    </>
+  ),
+  folder: (
+    <>
+      <path d="M2 7Q2 4 5 4H9L12 7H19Q22 7 22 10V17Q22 20 19 20H5Q2 20 2 17Z" />
+      <path className="cut" d="M3 10h18" />
+    </>
+  ),
+  review: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path className="cut" d="M12 7v5l3 2" />
+    </>
+  ),
+  paper: (
+    <>
+      <rect x="5" y="2" width="14" height="20" rx="3" />
+      <path className="cut" d="M9 8h6M9 12h6M9 16h4" />
+    </>
+  ),
+  book: <path d="M12 6Q7 3 2 5V20Q7 18 12 21Q17 18 22 20V5Q17 3 12 6V20" />,
+  arrow: <path d="M5 12h14m-6-6 6 6-6 6" />,
+  plus: <path d="M5 12h14M12 5v14" />,
+  refresh: <path d="M20 10a8 8 0 1 0 0 5M20 4v6h-6" />,
+};
+const tabIcons = ["stats", "add", "folder", "review", "paper"];
+function Icon({ name }) {
+  return (
+    <svg aria-hidden="true" className="ar-icon" viewBox="0 0 24 24">
+      {icons[name]}
+    </svg>
+  );
+}
+
+function StudyOverview({ today, attempts, next, review, count, all, open, showAll }) {
+  const week = Array.from({ length: 7 }, (_, i) => {
+    const date = new Date(today);
+    date.setDate(date.getDate() - 6 + i);
+    return { date, count: 0 };
+  });
+  let correct = 0;
+  for (const attempt of attempts) {
+    const stamp = Date.parse(attempt.created_at);
+    if (stamp < week[0].date.getTime() || stamp > Date.now()) continue;
+    const index = (new Date(stamp).getDay() - week[0].date.getDay() + 7) % 7;
+    week[index].count++;
+    if (attempt.correct) correct++;
+  }
+  const total = week.reduce((sum, d) => sum + d.count, 0);
+  const peak = Math.max(1, ...week.map((d) => d.count));
+  const rate = total ? Math.round((100 * correct) / total) : 0;
+  return (
+    <div className="ar-dashboard">
+      <section className="card ar-hero" style={{ backgroundImage: "url(" + glassUrl + ")" }}>
+        <div>
+          <h2>오늘의 복습</h2>
+          <div className="ar-num">
+            {count}
+            <span>문제 남음</span>
+          </div>
+        </div>
+        <div className="ar-glass">
+          {next && (
+            <>
+              <h2>{next.topic || next.subject}</h2>
+              <p>{questionSource(next) || next.subject}</p>
+            </>
+          )}
+          {review}
+        </div>
+      </section>
+      <section className="card ar-chart">
+        <div className="ar-pair">
+          <h2>주간 풀이</h2>
+          <small>최근 7일</small>
+        </div>
+        <div className="ar-pair">
+          <div className="ar-num">
+            {total}
+            <span>문제</span>
+          </div>
+          <small>하루 평균 {(total / 7).toFixed(1)}문제</small>
+        </div>
+        <div className="ar-bars">
+          {week.map(({ date, count }, i) => {
+            const label = date.toLocaleDateString("ko-KR") + " " + count + "문제";
+            return (
+              <div key={date.getTime()} title={label} aria-label={label} role="img">
+                <b
+                  className={i === 6 ? "today" : count === peak ? "peak" : ""}
+                  style={{ height: count ? (76 * count) / peak + "%" : "3px" }}
+                >
+                  {i === 6 && <i>{count}</i>}
+                </b>
+                {"일월화수목금토"[date.getDay()]}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+      <section className="card">
+        <div className="ar-pair">
+          <h2>정답률</h2>
+          <small>최근 7일</small>
+        </div>
+        <div className="ar-ring" style={{ "--rate": rate + "%" }}>
+          <div>{total ? rate + "%" : "–"}</div>
+        </div>
+        <div className="ar-legend">
+          <span>정답 {correct}</span>
+          <span>오답 {total - correct}</span>
+        </div>
+      </section>
+      <section className="card ar-list">
+        <div className="ar-pair">
+          <h2>최근 등록한 문항</h2>
+          <button onClick={showAll}>
+            전체 보기 <Icon name="arrow" />
+          </button>
+        </div>
+        {all.slice(0, 3).map((q) => (
+          <div className="ar-row" key={q.id}>
+            <div className="ar-tile">
+              <Icon name="book" />
+            </div>
+            <div>
+              <strong>{q.topic || q.subject}</strong>
+              <small>{questionSource(q) || q.subject}</small>
+            </div>
+            <button onClick={() => open(q)}>
+              풀기 <Icon name="arrow" />
+            </button>
+          </div>
+        ))}
+        {!all.length && <p>아직 등록한 문항이 없어요.</p>}
+      </section>
+    </div>
+  );
+}
+
+export default function Archive({ client, owner, reviewRequest, onReviewCount, onReviewTopic, displayName }) {
   const [root, setRoot] = useState(null);
   return (
     <>
@@ -87,7 +243,7 @@ export default function Archive({ client, owner }) {
       />
       {root &&
         createPortal(
-          <Panel key={owner} client={client} owner={owner} root={root} />,
+          <Panel reviewRequest={reviewRequest} onReviewCount={onReviewCount} onReviewTopic={onReviewTopic} displayName={displayName} key={owner} client={client} owner={owner} root={root} />,
           root,
         )}
     </>
@@ -138,7 +294,7 @@ async function rows(client, table, fields, owner) {
     if (data.length < 200) return out;
   }
 }
-function Panel({ client, owner, root }) {
+function Panel({ client, owner, root, reviewRequest, onReviewCount, onReviewTopic, displayName }) {
   const [folder, selectFolder] = useState(entireLibrary);
   const [tab, T] = useState(0),
     [busy, B] = useState(false),
@@ -240,6 +396,14 @@ function Panel({ client, owner, root }) {
     .filter((q) => q.due <= now)
     .sort((a, b) => a.due - b.due)
     .slice(0, Math.max(0, 5 - done));
+  useEffect(() => {
+    if (!ready) return;
+    onReviewCount?.(queue.length);
+    onReviewTopic?.(queue[0]?.topic || "");
+  }, [ready, queue.length, queue[0]?.topic, onReviewCount, onReviewTopic]);
+  useEffect(() => {
+    if (reviewRequest) go(3);
+  }, [reviewRequest]);
   const recent = attempts.filter(
     (a) => Date.parse(a.created_at) >= today - (range - 1) * day,
   );
@@ -429,53 +593,46 @@ function Panel({ client, owner, root }) {
       {current
         ? "풀이 계속하기"
         : queue.length
-          ? "복습 시작 →"
+          ? <>복습 시작 <Icon name="arrow" /></>
           : "오늘 예정된 문제가 없어요"}
     </button>
   );
   return (
     <main>
       <fieldset disabled={busy}>
-        <header>
-          <h1>아카이브</h1>
-          <div className="tabs">
-            {[
-              "학습 통계",
-              "문제 등록",
-              "보관함",
-              "복습 " + queue.length,
-              "문항지",
-            ].map((v, i) => (
+        <header className="ar-header">
+          <nav aria-label="아카이브">
+            {tabs.map((label, i) => (
               <button
-                key={i}
-                className={tab === i ? "active" : ""}
+                key={label}
+                title={label}
+                aria-label={i===3 ? label+" "+queue.length : label}
+                aria-current={tab===i ? "page" : undefined}
                 onClick={() => go(i)}
               >
-                {v}
+                <Icon name={tabIcons[i]}/><span>{label}</span>
               </button>
             ))}
+          </nav>
+          <div className="ar-pair">
+            <h1>{tab===0 ? (displayName ? displayName+"님의 학습 기록" : "학습 기록") : tabs[tab]}</h1>
+            <button aria-label="새로고침" title="새로고침" onClick={() => run(load)}><Icon name="refresh"/></button>
+            {(tab===0 || tab===2) && <button aria-label="새 문제 등록" onClick={()=>go(1)}><Icon name="plus"/>문제 등록</button>}
           </div>
-          <button onClick={() => run(load)}>새로고침</button>
         </header>
         {(note || (busy && tab !== 3)) && <p role="status">{busy ? "처리 중…" : note}</p>}
         {ready && (
           <>
             {tab === 0 && (
               <>
-                <section className="card">
-                  <h2>오늘의 복습</h2>
-                  <p>
-                    오늘 풀이 {done}건 · 남은 추천 {queue.length}문제
-                  </p>
-                  <progress max="5" value={Math.min(done, 5)} />
+                <StudyOverview today={today} attempts={attempts} count={queue.length}
+                  next={current || queue[0]} review={review} all={all}
+                  open={(q)=>run(()=>start(q))}
+                  showAll={()=>{selectFolder(entireLibrary); S(""); go(2);}}
+                />
+                <details className="card ar-breakdown">
+                  <summary>과목별 학습 기록 · 오늘 풀이 {done}건</summary>
                   <div className="tools">
-                    {review}
-                    <button onClick={() => go(1)}>＋ 문제 등록</button>
-                  </div>
-                </section>
-                <section className="card">
-                  <div className="tools">
-                    <h2>학습 기록</h2>
                     {[7, 30].map((n) => (
                       <button
                         key={n}
@@ -507,7 +664,7 @@ function Panel({ client, owner, root }) {
                       </article>
                     );
                   })}
-                </section>
+                </details>
               </>
             )}
             <Registration active={tab===1} root={root} client={client} owner={owner}

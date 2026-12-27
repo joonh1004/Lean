@@ -243,6 +243,7 @@ function Table({
   clearCell,
   focus,
   clock,
+  selectedId,
 }) {
   const ref = useRef(null);
   useEffect(() => {
@@ -309,6 +310,7 @@ function Table({
                     <td className={active ? "st-col" : ""} key={c.id}>
                       <button
                         disabled={!open}
+                        data-selected={selectedId === cell.id || undefined}
                         aria-label={
                           c.name + " " + r.name + " " + (cell.value || "빈칸")
                         }
@@ -819,7 +821,7 @@ function Start({ close, begin }) {
     </Modal>
   );
 }
-function Banner({ book, plan, today, clock, onOpen }) {
+function summarizeDay({ book, plan }, today, clock) {
   function dayItems(d) {
     const { items } = weekView(book, plan, monday(d));
     return Object.values(items)
@@ -828,57 +830,86 @@ function Banner({ book, plan, today, clock, onOpen }) {
   }
   const list = dayItems(today),
     now = list.find((a) => a.r.start <= clock && a.r.end > clock),
-    next = list.find((a) => a.r.start > clock);
-  function label(a) {
-    return a.r.name + " · " + (a.value || "미정");
-  }
+    next = list.find((a) => a.value && a.r.start > clock);
   let upcoming = next,
     day = today;
   for (let i = 1; i <= 7 && !upcoming; i++) {
     day = shift(today, i);
-    upcoming = dayItems(day)[0];
+    upcoming = dayItems(day).find((a) => a.value);
   }
+  return { list, now, upcoming };
+}
+
+export function getScheduleSummary(now = new Date()) {
+  const data = read();
+  return data
+    ? summarizeDay(data, dateKey(now), now.toTimeString().slice(0, 5))
+    : { list: [], now: undefined, upcoming: undefined };
+}
+
+function TodayClasses({ summary, subjects, onOpen }) {
+  const { list, now, upcoming } = summary;
+  const strip = useRef(null);
+  const active = now || upcoming;
+  useEffect(() => {
+    const container = strip.current;
+    const current = container?.querySelector("[data-focus]");
+    if (current) container.scrollLeft = current.offsetLeft - container.clientWidth / 2 + current.offsetWidth / 2;
+  }, [active?.id]);
   return (
-    <div className="st-banner">
-      <div>
-        <small>지금　{clock}</small>
-        <strong>
-          {now
-            ? label(now)
-            : !list.length
-              ? "오늘 수업 없음"
-              : !next
-                ? "오늘 학습 종료"
-                : next === list[0]
-                  ? "학습 시작 전"
-                  : "휴식 시간"}
-        </strong>
+    <section className="study st-compact">
+      <div className="st-bar">
+        <h2>오늘의 시간표</h2>
+        <button onClick={onOpen}>주간 보기 <span aria-hidden="true">→</span></button>
       </div>
-      {upcoming && (
-        <div>
-          <small>
-            {next ? "다음" : short(day)}　{upcoming.r.start}
-          </small>
-          {label(upcoming)}
+      {list.length ? (
+        <div className="st-strip" ref={strip} tabIndex={0} aria-label="교시별 수업">
+          {list.map((lesson) => (
+            <div key={lesson.id} data-focus={active === lesson || undefined}
+              aria-current={now === lesson ? "time" : undefined}
+              style={lesson.value ? paint(lesson.value, subjects) : undefined}
+              title={lesson.value}>
+              <small>{lesson.r.name}</small>
+              <strong>{splitLesson(lesson.value)[0] || "미정"}</strong>
+              <small>{lesson.r.start}</small>
+            </div>
+          ))}
         </div>
-      )}
-      {onOpen ? (
-        <button onClick={onOpen}>시간표 열기 →</button>
-      ) : (
-        <span>
-          오늘 배정
-          <b>
-            {list.filter((v) => v.value).length} / {list.length}
-          </b>
-        </span>
-      )}
-    </div>
+      ) : <p>오늘 수업 없음</p>}
+    </section>
   );
 }
+
+function ScheduleDetail({ lesson, summary, open, clock }) {
+  const { list, now, upcoming } = summary;
+  const [subject, teacher] = splitLesson(lesson?.value || "");
+  return (
+    <section className="st-detail">
+      {lesson && (
+        <>
+          <small>{lesson.date && short(lesson.date)} {lesson.c.name} · {lesson.r.name}</small>
+          <h2>{subject || "빈 시간"}</h2>
+          <p><small>수업 시간</small>{lesson.r.start} – {lesson.r.end}</p>
+          {teacher && <p><small>선생님</small>{teacher}</p>}
+          <button className="st-save" onClick={() => open(lesson)}>수업 변경</button>
+        </>
+      )}
+      <p><small>지금　{clock}</small>{now ? now.value || "미정" : !list.length ? "오늘 수업 없음" :
+        list.every((item) => item.r.end <= clock) ? "오늘 학습 종료" :
+        list[0].r.start > clock ? "학습 시작 전" : "휴식 시간"}</p>
+      {upcoming && (
+        <p><small>다음 수업　{short(upcoming.date)} {upcoming.r.start}</small>{upcoming.value}</p>
+      )}
+      <p>오늘 배정　{list.filter((v) => v.value).length} / {list.length}</p>
+    </section>
+  );
+}
+
 export default function StudySchedule({ onOpen }) {
   const [now, tick] = useState(() => new Date()),
     today = dateKey(now),
     clock = now.toTimeString().slice(0, 5);
+  const [selectedSlot, selectSlot] = useState(null);
   const [chosen, move] = useState(null),
     week = chosen || monday(today);
   const [data, refresh] = useState(read),
@@ -967,11 +998,20 @@ export default function StudySchedule({ onOpen }) {
     );
     create(false);
   }
-  const banner = <Banner {...{ book, plan, today, clock, onOpen }} />;
-  if (onOpen) return <div className="study">{banner}</div>;
+  const summary = summarizeDay(data, today, clock);
+  if (onOpen) return <TodayClasses {...{ summary, subjects, onOpen }} />;
+  const slots = Object.values(items);
+  const lesson = slots.find((item) => item.id === selectedSlot)
+    || slots.find((item) => item.id === summary.now?.id)
+    || slots.find((item) => item.id === summary.upcoming?.id)
+    || slots[0];
+  function openLesson(item) {
+    selectSlot(item.id);
+    pick(item);
+  }
   const choices = [basic, ...book.templates];
   return (
-    <section className="study">
+    <section className="study st-weekly">
       <div className="st-bar">
         <h1>시간표</h1>
         <select
@@ -1005,50 +1045,55 @@ export default function StudySchedule({ onOpen }) {
           ＋ 템플릿 만들기
         </button>
       </div>
-      {banner}
-      <div className="st-bar">
-        <button aria-label="이전 주" onClick={() => move(shift(week, -7))}>
-          ‹
-        </button>
-        <strong>
-          {week.slice(0, 4)}. {short(week)} – {short(shift(week, 6))}
-        </strong>
-        <button aria-label="다음 주" onClick={() => move(shift(week, 7))}>
-          ›
-        </button>
-        <button onClick={() => move(null)}>이번 주</button>
+      <div className="st-week-grid">
+        <section className="st-week-card">
+          <div className="st-bar st-navigation">
+            <strong>
+              {week.slice(0, 4)}. {short(week)} – {short(shift(week, 6))}
+            </strong>
+            <button aria-label="이전 주" onClick={() => move(shift(week, -7))}>
+              ‹
+            </button>
+            <button aria-label="다음 주" onClick={() => move(shift(week, 7))}>
+              ›
+            </button>
+            <button onClick={() => move(null)}>이번 주</button>
+          </div>
+          {error && <p role="alert">{error}</p>}
+          <Table
+            {...{ t, subjects, items, week, today, clock }}
+            open={openLesson}
+            selectedId={lesson?.id}
+            clearCell={(id) => change({ [id]: "" })}
+            transfer={(e, id, targetValue) => {
+              const from = e.dataTransfer.getData("application/x-lean-cell"),
+                src = Object.values(items).find((v) => v.id === from);
+              if (from !== id && src?.value)
+                change({
+                  [id]: src.value,
+                  ...(!e.ctrlKey && { [from]: targetValue }),
+                });
+            }}
+          />
+          {!!extra.length && (
+            <details>
+              <summary>이전 시간표 기록 · {extra.length}</summary>
+              {extra.map((v) => (
+                <p key={v.id}>
+                  {v.id.includes("/")
+                    ? ""
+                    : short(v.id.slice(0, 10)) +
+                      " · " +
+                      (+v.id.split(".")[1] + 1) +
+                      "교시　"}
+                  {v.value}
+                </p>
+              ))}
+            </details>
+          )}
+        </section>
+        <ScheduleDetail {...{ lesson, summary, clock }} open={openLesson} />
       </div>
-      {error && <p role="alert">{error}</p>}
-      <Table
-        {...{ t, subjects, items, week, today, clock }}
-        open={pick}
-        clearCell={(id) => change({ [id]: "" })}
-        transfer={(e, id, targetValue) => {
-          const from = e.dataTransfer.getData("application/x-lean-cell"),
-            src = Object.values(items).find((v) => v.id === from);
-          if (from !== id && src?.value)
-            change({
-              [id]: src.value,
-              ...(!e.ctrlKey && { [from]: targetValue }),
-            });
-        }}
-      />
-      {!!extra.length && (
-        <details>
-          <summary>이전 시간표 기록 · {extra.length}</summary>
-          {extra.map((v) => (
-            <p key={v.id}>
-              {v.id.includes("/")
-                ? ""
-                : short(v.id.slice(0, 10)) +
-                  " · " +
-                  (+v.id.split(".")[1] + 1) +
-                  "교시　"}
-              {v.value}
-            </p>
-          ))}
-        </details>
-      )}
       {start && <Start begin={begin} close={() => create(false)} />}
       {draft && (
         <Studio

@@ -1,0 +1,480 @@
+body {
+  background: #f2f3f5;
+  color: #18191d;
+  letter-spacing: -0.025em;
+  font:
+    15px/1.45 Pretendard,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Malgun Gothic",
+    sans-serif;
+}
+body main {
+  padding: 3px 0 34px;
+  margin: auto;
+  max-width: 1374px;
+}
+section.card,
+details.ar-breakdown {
+  background: white;
+  border: 0;
+  box-shadow: none;
+  border-radius: 30px;
+  padding: 26px;
+}
+.ar-icon {
+  display: block;
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+  transition:
+    transform 0.2s,
+    fill 0.2s;
+}
+.ar-header {
+  display: block;
+  margin: 0 0 28px;
+}
+.ar-header nav,
+.ar-pair,
+.ar-header button,
+.ar-dashboard button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ar-header nav {
+  justify-content: center;
+  margin: 0 auto 22px;
+  gap: 7px;
+}
+.ar-pair {
+  justify-content: space-between;
+}
+.ar-header h1 {
+  margin-right: auto;
+  font-size: clamp(29px, 2.92vw, 41px);
+  font-weight: 600;
+  letter-spacing: -0.055em;
+}
+.ar-header button,
+.ar-dashboard button,
+.ar-breakdown button {
+  border: none;
+  border-radius: 40px;
+  min-height: 46px;
+  font-weight: 550;
+  padding: 0 19px;
+  justify-content: center;
+  transition:
+    transform 0.18s,
+    background 0.2s,
+    color 0.2s;
+}
+.ar-header button:hover,
+.ar-dashboard button:hover {
+  background: #e6eeff;
+  color: #174dbf;
+}
+.ar-header button:active,
+.ar-dashboard button:active {
+  transform: scale(0.95);
+}
+.ar-header nav button {
+  height: 43px;
+  min-height: 43px;
+  min-width: 48px;
+  gap: 0;
+  padding: 0 14px;
+}
+.ar-header nav span {
+  white-space: nowrap;
+  overflow: hidden;
+  max-width: 0;
+  opacity: 0;
+  transition:
+    max-width 0.3s,
+    opacity 0.22s,
+    padding 0.3s;
+}
+.ar-header nav [aria-current] {
+  color: white;
+  background: #191a1d;
+}
+.ar-header nav [aria-current] span {
+  max-width: 105px;
+  padding: 0 5px 0 11px;
+  opacity: 1;
+}
+.ar-header nav [aria-current] svg {
+  fill: currentColor;
+  transform: scale(1.09);
+}
+.ar-header nav [aria-current] .cut {
+  stroke: #191a1d;
+}
+.ar-header .ar-pair button {
+  color: #1b2c4c;
+  box-shadow:
+    0 1px 3px #10234408,
+    inset 0 0 0 1px #1529520d;
+}
+.ar-header .ar-pair button:first-of-type {
+  width: 46px;
+  padding: 0;
+}
+.ar-header .ar-pair button:last-of-type svg {
+  color: #245dda;
+}
+.ar-dashboard {
+  display: grid;
+  grid-template-columns: 34fr 36fr 30fr;
+  grid-template-rows: 300px auto;
+  gap: 16px;
+}
+.ar-dashboard .card {
+  margin: 0;
+  min-width: 0;
+}
+.ar-dashboard h2 {
+  font-size: 20px;
+  letter-spacing: -0.04em;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.ar-dashboard small {
+  color: #727783;
+  font-size: 14px;
+  font-weight: 450;
+}
+.ar-dashboard .ar-hero {
+  grid-row: span 2;
+  position: relative;
+  overflow: hidden;
+  background: #fafafa center/cover;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 575px;
+  padding: 28px;
+}
+.ar-hero:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(130deg, #fff 2%, #ffffffae 19%, transparent 46%);
+}
+.ar-hero > * {
+  position: relative;
+}
+.ar-num {
+  font: 500 39px Arial;
+  letter-spacing: -0.06em;
+}
+.ar-num span {
+  font:
+    500 17px Pretendard,
+    sans-serif;
+  color: #595e68;
+  letter-spacing: -0.04em;
+  margin-left: 7px;
+}
+.ar-hero .ar-num {
+  font-size: 70px;
+  margin-top: 10px;
+}
+.ar-glass {
+  background: #ffffffc2;
+  border-radius: 23px;
+  -webkit-backdrop-filter: blur(22px);
+  backdrop-filter: blur(22px);
+  border: 1px solid #ffffffc9;
+  padding: 22px;
+  box-shadow: 0 8px 35px #1735610a;
+}
+.ar-glass p {
+  margin: 10px 0 22px;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.ar-glass button.main {
+  width: 100%;
+  justify-content: space-between;
+  min-height: 54px;
+  padding: 8px 11px 8px 22px;
+  font-size: 16px;
+  color: white;
+  background: linear-gradient(
+    108deg,
+    #101e40,
+    #183574 40%,
+    #2252ca 76%,
+    #367aff
+  );
+  box-shadow:
+    inset 0 1px 0 #ffffff36,
+    0 5px 13px #0d3eac21;
+}
+.ar-glass .ar-icon {
+  width: 34px;
+  height: 34px;
+  padding: 7px;
+  background: #ffffff26;
+  box-shadow: inset 0 0 0 1px #ffffff30;
+  border-radius: 50%;
+}
+.ar-bars {
+  display: flex;
+  height: 157px;
+  gap: 5%;
+  align-items: end;
+  margin-top: 10px;
+}
+.ar-bars div {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: end;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #727783;
+}
+.ar-bars b {
+  background: #edeff3;
+  width: 100%;
+  border-radius: 10px 10px 5px 5px;
+  position: relative;
+}
+.ar-bars .today {
+  background: linear-gradient(#2261ff, #8cb8ff);
+}
+.ar-bars .peak {
+  background: repeating-linear-gradient(-50deg, #e1e4ec 0 2px, #f6f7fa 2px 5px);
+}
+.ar-bars i {
+  position: absolute;
+  top: -23px;
+  left: 50%;
+  transform: translateX(-50%);
+  font: 500 13px Arial;
+  color: #2159ec;
+}
+.ar-chart .ar-pair + .ar-pair {
+  margin-top: 16px;
+  align-items: baseline;
+}
+.ar-ring {
+  width: 150px;
+  height: 150px;
+  display: grid;
+  place-items: center;
+  margin: 17px auto 18px;
+  border-radius: 50%;
+  background: conic-gradient(#306aff var(--rate), #edeff3 var(--rate));
+}
+.ar-ring div {
+  width: 122px;
+  height: 122px;
+  background: white;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font: 500 38px Arial;
+  letter-spacing: -2px;
+}
+.ar-legend {
+  display: flex;
+  gap: 20px;
+  justify-content: center;
+  font-size: 14px;
+}
+.ar-legend span:before {
+  content: "";
+  display: inline-block;
+  background: #306aff;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 6px;
+}
+.ar-legend span:last-child:before {
+  background: #dce0ea;
+}
+.ar-list {
+  grid-column: span 2;
+}
+.ar-list .ar-pair {
+  margin-bottom: 6px;
+}
+.ar-list .ar-pair button {
+  background: transparent;
+  font-size: 14px;
+  min-height: 32px;
+  padding: 0 5px;
+  color: #536078;
+}
+.ar-row {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 16px 0;
+  border-bottom: 1px solid #edeef1;
+  overflow-wrap: anywhere;
+}
+.ar-row:last-child {
+  padding-bottom: 0;
+  border: none;
+}
+.ar-row strong {
+  font-weight: 600;
+  font-size: 16px;
+}
+.ar-row small {
+  display: block;
+  margin-top: 5px;
+}
+.ar-tile {
+  width: 43px;
+  flex: none;
+  height: 43px;
+  border-radius: 14px;
+  background: #f1f4fb;
+  display: grid;
+  place-items: center;
+  color: #305ce0;
+}
+.ar-row button {
+  margin-left: auto;
+  flex: none;
+  font-size: 14px;
+  background: #f3f5f9;
+  color: #37435a;
+  gap: 7px;
+  padding: 0 15px;
+  min-height: 42px;
+}
+.ar-list button .ar-icon {
+  width: 17px;
+  height: 17px;
+}
+.ar-dashboard button:hover .ar-icon {
+  transform: translateX(2px);
+}
+details.ar-breakdown {
+  margin-top: 16px;
+}
+.ar-breakdown summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+button.main,
+.tools .photo-pick {
+  background: #191a1d;
+  border-radius: 30px;
+}
+@media (max-width: 1000px) {
+  section.card,
+  details.ar-breakdown {
+    padding: 20px;
+  }
+  .ar-dashboard .ar-hero {
+    padding: 17px;
+  }
+  .ar-glass {
+    padding: 16px;
+  }
+  .ar-dashboard {
+    gap: 12px;
+    grid-template-rows: 285px auto;
+  }
+  .ar-legend {
+    gap: 10px;
+  }
+  .ar-header {
+    margin-bottom: 21px;
+  }
+}
+@media (max-width: 840px) {
+  .ar-dashboard {
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto auto auto;
+  }
+  .ar-dashboard .ar-hero {
+    grid-row: auto;
+    grid-column: span 2;
+    min-height: 226px;
+    background-position: center 44%;
+    flex-direction: row;
+    align-items: center;
+    padding: 25px;
+  }
+  .ar-glass {
+    width: 45%;
+  }
+  .ar-hero .ar-num {
+    font-size: 55px;
+  }
+}
+@media (max-width: 600px) {
+  .ar-header nav {
+    gap: 4px;
+  }
+  .ar-header nav button {
+    min-width: 40px;
+    padding: 0 9px;
+  }
+  .ar-header h1 {
+    font-size: 23px;
+  }
+  .ar-header .ar-pair button {
+    padding: 0 12px;
+    font-size: 13px;
+    flex: none;
+  }
+  .ar-dashboard {
+    display: block;
+  }
+  .ar-dashboard .card {
+    margin-bottom: 12px;
+    border-radius: 23px;
+  }
+  .ar-dashboard .ar-hero {
+    min-height: 360px;
+    display: block;
+    padding: 20px;
+  }
+  .ar-glass {
+    margin-top: 77px;
+    width: auto;
+  }
+  .ar-tile {
+    display: none;
+  }
+  .ar-row small {
+    font-size: 12px;
+  }
+  .ar-row strong {
+    font-size: 15px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ar-header *,
+  .ar-dashboard * {
+    transition: none !important;
+  }
+}
+@media print {
+  .ar-header {
+    display: none !important;
+  }
+  body {
+    background: white;
+  }
+}

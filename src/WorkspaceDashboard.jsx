@@ -1,3 +1,4 @@
+import "./workspace-dashboard.css";
 import React, { lazy, Suspense } from "react";
 
 const LocalDashboard = __LEAN_LOCAL_DASHBOARD__

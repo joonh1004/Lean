@@ -1,46 +1,106 @@
 .quote-library {
-  max-width: 960px;
-  margin: 8px auto;
   width: 100%;
+  min-width: 0;
 }
-.quote-library header,
-.quote-library header > div {
+.quote-library > header,
+.quote-library > header > div {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  flex-wrap: wrap;
 }
+.quote-library > header { margin: 22px 0 24px; }
 .quote-library h1 {
-  font-size: 24px;
-  margin: 0 0 24px;
+  font-size: clamp(29px, 2.65vw, 41px);
+  letter-spacing: -.055em;
+  margin: 0;
 }
-.quote-library header button {
-  min-height: 44px;
-  border-radius: 12px;
-  padding: 10px 16px;
+.quote-library > header button {
+  background: white;
+  color: #1b2c4c;
+  border-radius: 40px;
+  min-height: 46px;
+  padding: 0 18px;
 }
-.quote-list {
+.quote-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: start;
+  gap: 16px;
+}
+.quote-layout h2 { margin: 0; font-size: 20px; letter-spacing: -.04em; }
+.quote-today, .quote-collection {
+  min-height: 470px;
+  background: white;
+  padding: clamp(18px, 2vw, 28px);
+  border-radius: 30px;
+}
+.quote-collection:only-child { grid-column: 1 / -1; }
+.quote-today {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-top: 20px;
+  justify-content: space-between;
+  gap: 32px;
+  background: linear-gradient(130deg, #fff, #ffffffaa 19%, transparent 46%),
+    url("./lean-glass.webp") center / cover;
 }
+.quote-glass {
+  border: 1px solid #ffffffcf;
+  background: #ffffffc2;
+  -webkit-backdrop-filter: blur(22px);
+  backdrop-filter: blur(22px);
+  border-radius: 23px;
+  padding: clamp(16px, 1.6vw, 22px);
+}
+.quote-glass p,.quote-practice-copy {
+  line-height: 1.55;
+  font-weight: 600;
+  font-size: 20px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  word-break: keep-all;
+  margin: 0 0 20px;
+  max-height: 36dvh;
+  overflow: auto;
+}
+.quote-glass button, .quote-stage .quote-actions button.primary:enabled {
+  color: white;
+  border-radius: 36px;
+  background: linear-gradient(108deg,#101e40,#183574 40%,#2252ca 76%,#367aff);
+  box-shadow: 0 5px 13px #0d3eac21;
+}
+.quote-glass button {
+  font-size: 16px;
+  padding: 0 11px 0 22px;
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 54px;
+}
+.quote-glass button span {
+  background: #ffffff26;
+  border-radius: 50%;
+  width: 34px;
+  line-height: 34px;
+  font-size: 21px;
+}
+.quote-list { margin-top: 10px; }
 .quote-row {
   display: flex;
   align-items: center;
   gap: 16px;
-  background: #fff;
-  border: 1px solid #e4eaf3;
-  border-radius: 20px;
-  padding: 16px;
+  padding: 16px 0;
   min-width: 0;
 }
+.quote-row + .quote-row { border-top: 1px solid #edeef1; }
 .quote-row p {
   flex: 1;
   min-width: 0;
   margin: 0;
-  font-size: 14px;
-  line-height: 22px;
+  font-size: 17px;
+  line-height: 1.6;
   word-break: keep-all;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
@@ -53,12 +113,16 @@
   flex-shrink: 0;
   min-height: 44px;
   padding: 8px 12px;
-  border-radius: 10px;
-  background: #f0f3fa;
+  border-radius: 32px;
+  background: #f3f5f9;
+  color: #37435a;
 }
 .quote-manager-stage {
   min-height: 100vh;
-  padding: 48px;
+  padding: clamp(14px, 4vw, 48px);
+  max-width: 1470px;
+  width: 100%;
+  margin-inline: auto;
 }
 .record-editor textarea#quote-copy {
   display: block;
@@ -103,3 +167,33 @@
   font-size: 14px;
   line-height: 22px;
 }
+
+.quote-stage .quote-panel {
+  border-radius: 30px;
+  background: white;
+  box-shadow: 0 14px 48px #19295c0a;
+  padding: clamp(22px, 4vw, 40px);
+  min-width: 0;
+}
+.quote-stage .quote-panel textarea {
+  background: #f4f5f8;
+  border-color: transparent;
+  border-radius: 14px;
+}
+.quote-stage .quote-actions button { border-radius: 36px; }
+@media (max-width: 930px) {
+  .quote-layout { grid-template-columns: minmax(0, 1fr); }
+  .quote-collection { min-height: auto; }
+  .quote-today { min-height: 240px; flex-direction: row; align-items: center; }
+  .quote-glass { width: 60%; }
+}
+@media (max-width: 640px) {
+  .quote-today { min-height: 345px; flex-direction: column; align-items: stretch; }
+  .quote-glass { width: 100%; }
+  .quote-row { gap: 8px; }
+  .quote-row p { font-size: 16px; }
+}
+
+.shell.quote-manager-shell { min-width: 0; margin: 0; border-radius: 0; background:#f2f3f5; }
+.quote-manager-shell > .quote-manager-stage {min-width: 0; padding: clamp(14px,4vw,48px); }
+.quote-stage:has(.quote-panel) {padding: clamp(14px,4vw,32px); background:#f2f3f5;grid-template-columns:minmax(0,1fr)}
