@@ -102,6 +102,7 @@ function publicSync(mode) {
 export default defineConfig(({ mode, command, isPreview }) => {
   return {
     envPrefix: [],
+    resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
     // Keep the dependency cache outside the synced OneDrive checkout.
     cacheDir: join(tmpdir(), "lean-vite-" + createHash("sha256")
       .update(fileURLToPath(new URL(".", import.meta.url))).digest("hex").slice(0, 16)),

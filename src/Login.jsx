@@ -4,19 +4,19 @@ import { memberName } from "./workspaceStorage.js";
 
 export const AccountContext = createContext(null);
 
-export function AccountButton({ className }) {
+export function AccountButton() {
   const open = useContext(AccountContext);
   return (
     open && (
       <button
         type="button"
-        className={className + " profile-trigger"}
+        className="profile-trigger"
         onClick={open}
         aria-haspopup="dialog"
         aria-label="계정 설정"
         title="계정 설정"
       >
-        {memberName[0]?.toUpperCase()}
+        {memberName}
       </button>
     )
   );

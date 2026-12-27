@@ -185,7 +185,7 @@ function QuoteGate({
     <div className="quote-stage">
       <section className="quote-panel" aria-label="오늘의 문구">
         <div className="quote-meta">
-          <AccountButton className="lean-account" />
+          <AccountButton />
           <time dateTime={day}>{day.replaceAll("-", ". ")}</time>
         </div>
         {quote ? (

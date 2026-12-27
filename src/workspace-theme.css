@@ -9,10 +9,13 @@ body:has(.lean-workspace){background:#f2f3f5;color:#18191d}
   width:100%;border:none;padding:16px 0;background:none;display:grid;
   grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;position:relative
 }
-.lean-workspace .workspace-header .brand{display:flex}
-.lean-workspace .workspace-header .sidebar-bottom{display:flex;justify-self:end;min-width:0;margin:0;padding:0;color:#646b7a;font-size:14px}
-.lean-workspace .workspace-header .sidebar-bottom>span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.lean-workspace .avatar{width:44px;height:44px;background:#dfe6fd;color:#254ad9;border:0;flex-shrink:0}
+.workspace-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.workspace-identity .brand { flex: none; }
 .lean-workspace .workspace-header nav[aria-label]{display:flex;flex-direction:row;align-items:center;justify-content:center;gap:7px;overflow-x:auto;scrollbar-width:none}
 .lean-workspace .workspace-header nav button{
   display:flex;align-items:center;justify-content:center;flex:0 0 auto;min-width:48px;min-height:48px;
@@ -106,7 +109,7 @@ body:has(.lean-workspace){background:#f2f3f5;color:#18191d}
   .today-board{grid-template-columns:repeat(2,minmax(0,1fr))}
   .day-focus{grid-column:1/-1;grid-row:auto;min-height:205px;position:static;flex-direction:row;align-items:center;padding:24px}
   .day-glass{margin:0;width:45%}.today-board>.study{grid-column:1/-1}
-  .lean-workspace.shell>.workspace-header{grid-template-columns:1fr 1fr}
+  .lean-workspace.shell>.workspace-header{grid-template-columns:minmax(0,1fr)}
   .workspace-header nav{grid-row:2;grid-column:1/-1}
   .lean-workspace .today-header{margin:8px 0 18px}
 }
@@ -166,3 +169,15 @@ body:has(.lean-workspace){background:#f2f3f5;color:#18191d}
 }
 
 .calendar-board .calendar { touch-action: pan-y pinch-zoom; }
+
+.calendar-number {
+  display: inline-grid;
+  overflow: hidden;
+  vertical-align: bottom;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  line-height: inherit;
+  letter-spacing: 0;
+}
+.calendar-number > .text-rotate { display: grid; }
+.calendar-number .text-rotate > .text-rotate { grid-area: 1 / 1; justify-content: center; }

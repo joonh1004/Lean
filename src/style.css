@@ -95,29 +95,6 @@ aside {
   display: flex;
   gap: 10px;
 }
-.sidebar-bottom {
-  margin-top: auto;
-  padding: 32px 5px 0;
-  display: flex;
-  gap: 10px;
-  align-items: center;
-}
-.avatar {
-  border: 1px solid white;
-  background: #d9e6e8;
-  border-radius: 50%;
-  width: 32px;
-  height: 32px;
-  display: grid;
-  place-items: center;
-  font-weight: 700;
-}
-.sidebar-bottom small {
-  display: block;
-  color: #64748b;
-  font-size: 10px;
-  margin-top: 4px;
-}
 main {
   flex: 1;
   min-width: 0;

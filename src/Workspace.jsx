@@ -1,3 +1,4 @@
+import CalendarNumber from "./CalendarNumber";
 import { shift } from "./studyBook.js";
 import { createPortal } from "react-dom";
 import { LogoSettings } from "./WorkspaceLogo";
@@ -441,8 +442,8 @@ export default function Workspace({ client, owner, logoSlot, isAdmin, sampleTask
           >
             <div className="toolbar">
               <div className="month-nav">
-                <h2>
-                  {month.getFullYear()}년 {month.getMonth() + 1}월
+                <h2 aria-label={`${month.getFullYear()}년 ${month.getMonth() + 1}월`}>
+                  <CalendarNumber value={month.getFullYear()} digits={4} />년 <CalendarNumber value={month.getMonth() + 1} />월
                 </h2>
                 <button aria-label="이전 달" onClick={() => move(-1)}>
                   <DateChevron previous />
@@ -499,7 +500,7 @@ export default function Workspace({ client, owner, logoSlot, isAdmin, sampleTask
                   outside = Number(day.slice(5, 7)) !== month.getMonth() + 1;
                 return (
                   <button
-                    key={day}
+                    key={index}
                     className={`day ${outside ? "outside" : ""} ${selected === day ? "selected" : ""} ${index % 7 === 0 ? "sunday" : ""}`}
                     aria-label={`${day} 상세`}
                     aria-pressed={selected === day}
@@ -511,7 +512,7 @@ export default function Workspace({ client, owner, logoSlot, isAdmin, sampleTask
                     }}
                   >
                     <span className={`date ${day === today ? "is-today" : ""}`}>
-                      {Number(day.slice(-2))}
+                      <CalendarNumber value={Number(day.slice(-2))} />
                     </span>
                     <span className="entries">
                       {list.slice(0, 3).map((item) => (

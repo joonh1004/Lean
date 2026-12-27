@@ -267,13 +267,3 @@
   line-height: 1.6;
   word-break: keep-all;
 }
-.workspace-name,
-.sidebar-bottom span {
-  overflow-wrap: anywhere;
-  min-width: 0;
-}
-.quote-meta .lean-account {
-  background: transparent;
-  padding: 6px;
-  color: #365789;
-}
