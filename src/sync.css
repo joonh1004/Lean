@@ -52,7 +52,3 @@
 .logout-panel .logout-action {margin-top:20px;padding:10px 16px;border-radius:10px;border:1px solid #f5d9dc;background:#fff5f5;color:#a1303a;font-weight:600;}
 .logout-panel .logout-action:hover {background:#ffe7e7}
 .logout-panel [role=alert] {font-size:14px;color:#a1303a}
-
-.startup-progress{position:fixed;inset:0 0 auto;width:100%;height:3px;border:0;accent-color:#245fe7;opacity:0;animation:startup-show .15s .65s forwards}
-@keyframes startup-show{to{opacity:1}}
-@media(prefers-reduced-motion:reduce){.startup-progress{opacity:1}}

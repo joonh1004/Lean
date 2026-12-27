@@ -334,7 +334,7 @@ function Panel({ client, owner, root, reviewRequest, onReviewCount, onReviewTopi
     } catch (e) {
       N(
         e.code
-          ? "저장소 요청 실패 (" + e.code + "). 로그인과 연결을 확인해 주세요."
+          ? "아카이브 요청 실패 (" + e.code + "). 로그인과 연결을 확인해 주세요."
           : e.message || "다시 시도해 주세요.",
       );
     } finally {

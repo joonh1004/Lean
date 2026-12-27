@@ -210,13 +210,12 @@ export default function SyncPanel({ problemSave, children }) {
   }
 
   if (!config || !supported()) return <Login notice={!config ? "Supabase 연결 설정을 확인해 주세요." : "HTTPS와 최신 브라우저가 필요해요."} />;
-  const waiting = <progress aria-label="동기화" className="startup-progress" />;
-  if (account === undefined && !auto) return waiting;
+  if (account === undefined && !auto) return null;
   if (account === undefined) return <Login notice={auto}>
     {auto && <button onClick={() => location.reload()}>다시 시도</button>}
   </Login>;
   if (!account) return <Login clearError={() => setError("")} onSubmit={signIn} busy={busy} error={error} />;
-  if (!user && !authError) return waiting;
+  if (!user && !authError) return null;
   if (!user) return <Login notice={authError} error={error}>
     {authError && <><button onClick={() => location.reload()}>다시 시도</button>
       <button disabled={busy} onClick={signOut}>로그아웃</button></>}
@@ -239,7 +238,7 @@ export default function SyncPanel({ problemSave, children }) {
     }}>{children(verified.admin, client.current, verified.id)}</AccountContext.Provider> :
       issue ? <Login notice={auto}>
         <button onClick={open}>계정 관리 및 동기화</button>
-      </Login> : waiting}
+      </Login> : null}
     {ready && issue && <button type="button" className="sync-launch" onClick={open}>{auto}</button>}
     <dialog ref={dialog} className="sync-panel" aria-labelledby="sync-title"
       onCancel={event => { if (working.current) event.preventDefault(); }}>

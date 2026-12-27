@@ -20,10 +20,6 @@ import {
   saveRecords,
 } from "./records";
 import RecordEditor from "./RecordEditor";
-import Repository from "./Repository.jsx";
-import RelationChoices from "./RelationChoices";
-import { linkResource, unlinkResource } from "./repository";
-import { useEditorSession } from "./useEditorSession.js";
 import "./editor.css";
 function TodayFocus({ today, reviewCount, reviewTopic, openReview, openSchedule }) {
   const [clock, tick] = useState(() => new Date());
@@ -107,8 +103,6 @@ export default function Workspace({ client, owner, isAdmin, sampleTasks, sampleE
       });
     }
   }
-  const [picker, setPicker, closePicker] = useEditorSession();
-  const [resourceSelection, setResourceSelection] = useState(null);
   const [data, setData] = useState({ store: null, error: "" }),
     [detail, setDetail] = useState(false),
     [editor, setEditor] = useState(null);
@@ -119,18 +113,10 @@ export default function Workspace({ client, owner, isAdmin, sampleTasks, sampleE
   const records = data.store?.records || [],
     tasks = records.filter((r) => r.type === "task"),
     events = records.filter((r) => r.type === "event");
-  const relationOwner = picker &&
-    (records.find((item) => item.id === picker.owner.id) || picker.owner);
   const today = dateKey(new Date()),
     days = monthDays(month.getFullYear(), month.getMonth()),
     items = mode === "할 일" ? tasks : events;
-  const surface = picker
-    ? "picker"
-    : editor
-      ? "editor"
-      : detail
-        ? "detail"
-        : null;
+  const surface = editor ? "editor" : detail ? "detail" : null;
   useEffect(() => { void read(); }, []);
   async function commit(next) {
     await localWrite(() => {
@@ -209,8 +195,7 @@ export default function Workspace({ client, owner, isAdmin, sampleTasks, sampleE
     const key = (e) => {
       if (e.key === "Escape") {
         e.preventDefault();
-        if (surface === "picker") setPicker(null);
-        else if (surface === "editor") setEditor(null);
+        if (surface === "editor") setEditor(null);
         else setDetail(false);
       }
       if (e.key === "Tab") {
@@ -277,65 +262,12 @@ export default function Workspace({ client, owner, isAdmin, sampleTasks, sampleE
         >
           수정
         </button>
-        {isAdmin && context === "detail" && (
-          <div className="record-relations">
-            <button
-              aria-label={`자료 연결 ${item.title}`}
-              onClick={() => {
-                returnItem.current = item.id;
-                setPicker({ owner: item });
-              }}
-            >
-              자료 연결
-            </button>
-            {item.linkedRecordIds
-              .map((id) => records.find((r) => r.id === id))
-              .filter(
-                (resource) =>
-                  resource && ["note", "link"].includes(resource.type),
-              )
-              .map((resource) => (
-                <div key={resource.id}>
-                  <span>
-                    <button
-                      onClick={() => {
-                        setResourceSelection(resource.id);
-                        setDetail(false);
-                        setView("repository");
-                      }}
-                    >
-                      {resource.type === "note" ? "메모" : "링크"} ·{" "}
-                      {resource.title}
-                    </button>
-                  </span>
-                  <button
-                    aria-label={`연결 해제 ${resource.title}`}
-                    onClick={async () => {
-                      try {
-                        await commit(
-                          unlinkResource(data.store, item.id, resource.id),
-                        );
-                      } catch {
-                        setData((previous) => ({
-                          ...previous,
-                          error: "연결 해제하지 못했어요. 다시 시도해 주세요.",
-                        }));
-                      }
-                    }}
-                  >
-                    연결 해제
-                  </button>
-                </div>
-              ))}
-          </div>
-        )}
       </div>
     );
   }
   function navigate(next) {
     if (problemSave.isPending()) return;
     if (next === "calendar") return calendar();
-    if (next === "repository") setResourceSelection(null);
     setDetail(false);
     setView(next);
   }
@@ -429,17 +361,6 @@ export default function Workspace({ client, owner, isAdmin, sampleTasks, sampleE
             </div>
             </div>
           </section>
-        ) : isAdmin && view === "repository" ? (
-          data.store ? (
-            <Repository
-              store={data.store}
-              commit={commit}
-              initialSelection={resourceSelection}
-              problemSave={problemSave}
-            />
-          ) : (
-            <p className="empty">저장소를 불러오지 못했어요.</p>
-          )
         ) : (
           <div className="calendar-board">
           <section className="calendar" aria-label="월간 캘린더">
@@ -569,34 +490,10 @@ export default function Workspace({ client, owner, isAdmin, sampleTasks, sampleE
       {surface && (
         <div
           ref={dialogRoot}
-          className={`overlay ${editor || picker ? "editor-overlay" : ""}`}
-          onClick={() =>
-            picker
-              ? setPicker(null)
-              : editor
-                ? setEditor(null)
-                : setDetail(false)
-          }
+          className={`overlay ${editor ? "editor-overlay" : ""}`}
+          onClick={() => editor ? setEditor(null) : setDetail(false)}
         >
-          {isAdmin && picker ? (
-            <section
-              className="record-editor repo-modal"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="relation-heading"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <RelationChoices
-                store={data.store}
-                owner={relationOwner}
-                onConnect={async (taskId, resourceId) => {
-                  await commit(linkResource(data.store, taskId, resourceId));
-                  closePicker(picker);
-                }}
-                onCancel={() => setPicker(null)}
-              />
-            </section>
-          ) : editor ? (
+          {editor ? (
             <div onClick={(e) => e.stopPropagation()}>
               <RecordEditor
                 key={editor.record?.id || `new-${editor.type}`}

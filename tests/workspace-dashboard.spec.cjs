@@ -28,8 +28,9 @@ test("작업 대시보드 follows 명언 in the menu and in Tab order", async ({
   const menu = page.getByRole("navigation", { name: "주 메뉴" });
   await expect(menu.getByRole("button")).toHaveText([
     "오늘",
+    "시간표",
     "캘린더",
-    "저장소",
+    "아카이브",
     "명언",
     "작업 대시보드",
   ]);

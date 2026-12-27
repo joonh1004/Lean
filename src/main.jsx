@@ -92,3 +92,8 @@ function App() {
 }
 
 createRoot(document.getElementById("root")).render(<App />);
+
+if (import.meta.env.PROD && import.meta.env.BASE_URL === "/Lean/" && "serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/Lean/lean-entry.js", { updateViaCache: "none" })
+    .catch(() => { /* Normal browser navigation still works when workers are unavailable. */ });
+}
