@@ -117,3 +117,31 @@ body:has(.lean-workspace){background:#f2f3f5;color:#18191d}
   background: #eef3fc; color: #204883; font-weight: 600; border-radius: 22px;
   padding: 0 15px; margin: 0; min-height: 44px;
 }
+
+.panel-heading, .event-nav, .event-date {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.panel-heading h2 { margin: 0; }
+.event-nav { gap: 4px; }
+.today-board .event-nav button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  min-height: 32px;
+  height: 32px;
+  padding: 0;
+  background: #f7faff;
+  color: #191f2b;
+}
+.event-date {
+  justify-content: space-between;
+  color: #40516e;
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+.event-date button { background: transparent; color: #225de6; padding: 6px; }
+@media (pointer: coarse) {
+  .today-board .event-nav button { width: 40px; min-height: 40px; }
+}

@@ -1,3 +1,4 @@
+import { shift } from "./studyBook.js";
 import { createPortal } from "react-dom";
 import { LogoSettings } from "./WorkspaceLogo";
 import DateChevron from "./DateChevron";
@@ -66,6 +67,7 @@ export default function Workspace({ client, owner, logoSlot, isAdmin, sampleTask
       ? new Date(2026, 7, 1)
       : new Date(new Date().getFullYear(), new Date().getMonth(), 1),
   );
+  const [eventOffset, setEventOffset] = useState(0);
   const [selected, setSelected] = useState(
     sampleView ? null : dateKey(new Date()),
   );
@@ -162,12 +164,12 @@ export default function Workspace({ client, owner, logoSlot, isAdmin, sampleTask
     await commit(deleteRecord(data.store, id));
     setEditor((current) => current === editor ? null : current);
   }
-  function calendar(type = "할 일") {
+  function calendar(type = "할 일", day = today) {
     if (problemSave.isPending()) return;
-    const now = new Date();
+    const date = new Date(day + "T12:00:00");
     setMode(type);
-    setMonth(new Date(now.getFullYear(), now.getMonth(), 1));
-    setSelected(dateKey(now));
+    setMonth(new Date(date.getFullYear(), date.getMonth(), 1));
+    setSelected(day);
     setDetail(false);
     setView("calendar");
   }
@@ -271,7 +273,10 @@ export default function Workspace({ client, owner, logoSlot, isAdmin, sampleTask
   function navigate(next) {
     if (problemSave.isPending()) return;
     if (next === "calendar") return calendar();
-    if (next === "today") window.scrollTo(0, 0);
+    if (next === "today") {
+      setEventOffset(0);
+      window.scrollTo(0, 0);
+    }
     setDetail(false);
     setView(next);
   }
@@ -283,6 +288,12 @@ export default function Workspace({ client, owner, logoSlot, isAdmin, sampleTask
   }
 
   const selectedItems = items.filter(item => item.date === selected);
+  const eventDay = shift(today, eventOffset);
+  const eventDate = new Date(eventDay + "T12:00:00");
+  const eventLabel = eventDate.toLocaleDateString("ko-KR", {
+    year: eventDay.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric",
+    month: "long", day: "numeric", weekday: "short",
+  });
   const todayTasks = tasks.filter(item => item.date === today);
   const completed = todayTasks.filter(item => item.done).length;
   return (
@@ -329,31 +340,47 @@ export default function Workspace({ client, owner, logoSlot, isAdmin, sampleTask
               <StudySchedule onOpen={() => navigate("study")} />
             <div className="today-columns">
               {[
-                ["task", "할 일", tasks],
-                ["event", "일정", events],
-              ].map(([type, label, list]) => (
+                ["task", "할 일", todayTasks, today],
+                ["event", "일정", events.filter(item => item.date === eventDay), eventDay],
+              ].map(([type, label, list, day]) => (
                 <section
                   key={type}
                   className="today-panel"
-                  aria-label={`오늘 ${label}`}
+                  aria-label={day === today ? `오늘 ${label}` : `${eventLabel} 일정`}
                 >
                   <div className="today-panel-title">
-                    <h2>{label}</h2>
+                    <div className="panel-heading">
+                      <h2>{label}</h2>
+                      {type === "event" && (
+                        <div className="event-nav">
+                          <button aria-label="이전 날" onClick={() => setEventOffset(n => n - 1)}>
+                            <DateChevron previous />
+                          </button>
+                          <button aria-label="다음 날" onClick={() => setEventOffset(n => n + 1)}>
+                            <DateChevron />
+                          </button>
+                        </div>
+                      )}
+                    </div>
                     <div className="panel-actions">
                       <button
                         aria-label={`${label} 추가`}
                         disabled={!data.store}
-                        onClick={(e) => add(type, today, e)}
+                        onClick={(e) => add(type, day, e)}
                       >
                         추가
                       </button>
-                      <button onClick={() => calendar(label)}>캘린더</button>
+                      <button onClick={() => calendar(label, day)}>캘린더</button>
                     </div>
                   </div>
-                  {list.filter((r) => r.date === today).length ? (
-                    list
-                      .filter((r) => r.date === today)
-                      .map((item) => row(item, "today"))
+                  {type === "event" && day !== today && (
+                    <div className="event-date">
+                      <time dateTime={day} aria-live="polite">{eventLabel}</time>
+                      <button onClick={() => setEventOffset(0)}>오늘</button>
+                    </div>
+                  )}
+                  {list.length ? (
+                    list.map((item) => row(item, "today"))
                   ) : (
                     <p className="empty">{label} 없음</p>
                   )}
