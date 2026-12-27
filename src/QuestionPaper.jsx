@@ -68,7 +68,7 @@ function plain(text) {
   return [...parts, text.slice(start)];
 }
 
-function Line({ text }) {
+export function Line({ text }) {
   const pieces = text.split(/(\[(?:그림 )?확인\]|\$\$.*?\$\$|\$[^$]+\$|\\\(.*?\\\)|\\\[.*?\\\])/g);
   return <div className="qp-line">{pieces.map((piece, i) => {
     if (i % 2 === 0) return <React.Fragment key={i}>{plain(piece)}</React.Fragment>;

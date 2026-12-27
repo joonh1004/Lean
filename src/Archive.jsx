@@ -1,3 +1,4 @@
+import { archiveQuestion } from "./archiveQuestion";
 import ReviewImageButton from "./ReviewImageButton";
 import ReviewButton from "./ReviewButton";
 import reviewStyles from "./review-button.css?raw";
@@ -13,7 +14,7 @@ import Registration from "./Registration";
 import { queueCss } from "./ScanQueueBar";
 import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import QuestionPaper from "./QuestionPaper";
+import QuestionPaper, { Line } from "./QuestionPaper";
 import { registrationCss } from "./QuestionRegistration";
 import { decodeArchiveImage, maxArchivePhotoBytes } from "./decodeArchiveImage";
 import preview from "./archive-preview.html?raw";
@@ -350,7 +351,7 @@ function Panel({ client, owner, root, reviewRequest, onReviewCount, onReviewTopi
       ),
       rows(client, "lean_attempts", "*", owner),
     ]);
-    Q(q.map(item => ({ ...item, subject:item.subject.trim(), topic:item.topic.trim() })));
+    Q(q.map(item => archiveQuestion({ ...item, subject:item.subject.trim(), topic:item.topic.trim() })));
     A(a);
     R(true);
   }
@@ -442,7 +443,7 @@ function Panel({ client, owner, root, reviewRequest, onReviewCount, onReviewTopi
       .select("id,created_at")
       .single();
     if (error) throw error;
-    const saved = { ...item, ...data, photo: null };
+    const saved = archiveQuestion({ ...item, ...data, photo: null });
     Q(prev=>[saved,...prev]);
     if (localImages) {
       try { await writeImage(owner,saved); }
@@ -714,7 +715,7 @@ function Panel({ client, owner, root, reviewRequest, onReviewCount, onReviewTopi
                       </details>}
                       <details className="bank-info">
                         <summary>정답과 풀이 이력</summary>
-                        <p>{q.answer || "정답 미등록"}</p>
+                        <Line text={q.answer || "정답 미등록"} />
                         {q.logs.map(a=><p key={a.id}>
                           {new Date(a.created_at).toLocaleDateString()} · {a.correct?"정답":"오답"} · {a.response} · {a.feedback}
                         </p>)}
@@ -784,7 +785,7 @@ function Panel({ client, owner, root, reviewRequest, onReviewCount, onReviewTopi
                         <strong>
                           {{ correct: "정답", wrong: "오답", unsure: "판단 보류" }[grade.result]}
                         </strong>
-                        {current.answer && <p>정답 · {current.answer}</p>}
+                        {current.answer && <Line text={"정답 · " + current.answer} />}
                         {grade.feedback && <p>{grade.feedback}</p>}
                         {grade.result === "wrong" && current.purpose?.trim() && (
                           <div className="review-hint">
