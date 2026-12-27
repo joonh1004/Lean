@@ -312,9 +312,7 @@ function Panel({ client, owner, root, reviewRequest, onReviewCount, onReviewTopi
     [work, W] = useState(null),
     [grade, G] = useState(null);
   const answerPhoto = useRef(null);
-  const [revealed, setRevealed] = useState(false);
   function clearGrade() {
-    setRevealed(false);
     G(null);
   }
   const [mode, M] = useState(0),
@@ -571,6 +569,9 @@ function Panel({ client, owner, root, reviewRequest, onReviewCount, onReviewTopi
       },
       [current.photo, work].filter(Boolean),
     );
+    if (!["correct", "wrong", "unsure"].includes(result?.result)) {
+      throw Error("채점 결과를 받지 못했어요. 다시 제출해 주세요.");
+    }
     G(result);
   }
   const question = (q, number) => (
@@ -760,42 +761,37 @@ function Panel({ client, owner, root, reviewRequest, onReviewCount, onReviewTopi
                           if (file) attachPhoto(file);
                         }}
                       />
-                      <button className="soft" onClick={() => answerPhoto.current.click()}>
-                        {work ? "사진 변경" : "답안 사진 선택"}
-                      </button>
-                      {work && (
-                        <button onClick={() => { W(null); clearGrade(); }}>사진 제거</button>
+                      {!work && (
+                        <button className="soft" onClick={() => answerPhoto.current.click()}>
+                          사진선택
+                        </button>
                       )}
-                      <small>사진은 채점에만 사용해요.</small>
-                    </div>
-                    {work && <img src={work} alt="답안 사진" />}
-                    <div className="tools">
-                      <button
-                        className="main"
-                        disabled={(!response.trim() && !work) || (!!grade && grade.result !== "unsure")}
-                        onClick={() => run(checkAnswer)}
-                      >
-                        채점
-                      </button>
-                      {!revealed && (
-                        <button onClick={() => setRevealed(true)}>정답 확인</button>
+                      {(work || response.trim()) && (
+                        <button className="main" disabled={!!grade && grade.result !== "unsure"}
+                          onClick={() => run(checkAnswer)}>
+                          제출
+                        </button>
+                      )}
+                      {work && (
+                        <>
+                          <button onClick={() => answerPhoto.current.click()}>사진 변경</button>
+                          <button onClick={() => { W(null); clearGrade(); }}>사진 제거</button>
+                        </>
                       )}
                     </div>
                     {grade && (
-                      <p aria-live="polite">
-                        {{ correct: "정답", wrong: "오답", unsure: "판단 보류" }[grade.result]}
-                      </p>
-                    )}
-                    {grade?.result === "wrong" && current.purpose?.trim() && !revealed && (
-                      <div className="review-hint">
-                        <strong>힌트</strong>
-                        <p>{current.purpose}</p>
-                      </div>
-                    )}
-                    {revealed && (
-                      <div className="review-answer">
-                        <p>{current.answer ? "정답 · " + current.answer : "정답 미등록"}</p>
-                        {grade?.feedback && <p>{grade.feedback}</p>}
+                      <div className="review-answer" aria-live="polite">
+                        <strong>
+                          {{ correct: "정답", wrong: "오답", unsure: "판단 보류" }[grade.result]}
+                        </strong>
+                        {current.answer && <p>정답 · {current.answer}</p>}
+                        {grade.feedback && <p>{grade.feedback}</p>}
+                        {grade.result === "wrong" && current.purpose?.trim() && (
+                          <div className="review-hint">
+                            <strong>힌트</strong>
+                            <p>{current.purpose}</p>
+                          </div>
+                        )}
                         {current.photo && (
                           <details>
                             <summary>원본 사진</summary>
@@ -804,8 +800,8 @@ function Panel({ client, owner, root, reviewRequest, onReviewCount, onReviewTopi
                         )}
                       </div>
                     )}
+                    {work && <img src={work} alt="답안 사진" />}
                     <div className="tools review-decision">
-                      <strong>최종 기록</strong>
                       <button className="pass" onClick={() => run(() => mark(true))}>Pass</button>
                       <button className="fail" onClick={() => run(() => mark(false))}>Fail</button>
                     </div>
