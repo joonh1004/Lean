@@ -363,11 +363,13 @@ function Panel({ client, owner, root, reviewRequest, onReviewCount, onReviewTopi
       "lean-archive",
       { body: { task, data, images } },
     );
-    if (error) {
-      const info = await error.context?.json?.().catch(() => null);
-      throw Error(
+    if (error || (task === "scan" && result?.pauseQueue === true)) {
+      const info = error ? await error.context?.json?.().catch(() => null) : result;
+      const failure = Error(
         info?.error || "AI 호출 실패. 로그인과 서버 설정을 확인해 주세요.",
       );
+      if (task === "scan" && info?.pauseQueue === true) failure.pauseQueue = true;
+      throw failure;
     }
     return result;
   }

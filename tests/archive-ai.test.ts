@@ -10,6 +10,7 @@ type Task = keyof typeof outputs;
 type AgentSession = {
   agent_id: string;
   agent: {
+    model?: string;
     instructions: string;
     text: {
       format: {
@@ -19,7 +20,7 @@ type AgentSession = {
     };
   };
   spend_control: { limit: number };
-  environment: { type: string; environment_template_id: string };
+  environment: { type: string; environment_template_id?: string; network: { access: string } };
   input: { content: { type: string; image_url?: string }[] }[];
 };
 const image = "data:image/jpeg;base64,/9j/";
@@ -34,7 +35,7 @@ async function invoke(
   task: Task,
   access = "admin",
   scanResult: typeof outputs.scan = outputs.scan,
-  agent: "ok" | "failure" | "missing-key" = "ok",
+  agent: "ok" | "failure" | "missing-key" | "configured" | "wrong-project" | "no-template" = "ok",
   images: string[] = task === "scan" ? [image] : [],
 ) {
   const originalFetch = globalThis.fetch;
@@ -45,6 +46,10 @@ async function invoke(
     LEAN_MODEL: "legacy-override",
   };
   if (agent !== "missing-key") env.OPENAI_AGENT_API_KEY = "agent-test-key";
+  if (agent === "configured") {
+    env.LEAN_AGENT_ID = "agent_test";
+    env.LEAN_AGENT_ENV_TEMPLATE_ID = "env_test";
+  }
   const calls: string[] = [];
   const sessions: AgentSession[] = [];
   try {
@@ -74,11 +79,11 @@ async function invoke(
         switch (url.pathname) {
           case "/v1/agents":
             return Response.json({
-              data: [{ id: "agent_test", name: "Lean Agent" }],
+              data: agent === "wrong-project" ? [] : [{ id: "agent_test", name: "Lean Agent" }],
             });
           case "/v1/agents/environments/templates":
             return Response.json({
-              data: [{ id: "env_test", name: "Lean Environment" }],
+              data: agent === "no-template" ? [] : [{ id: "env_test", name: "Lean Environment" }],
             });
           case "/v1/agents/sessions":
             equal(req.method, "POST");
@@ -141,7 +146,7 @@ async function invoke(
 
 for (const task of Object.keys(outputs) as Task[]) {
   Deno.test(
-    task + " uses one bounded session with the saved Lean Agent model",
+    task + " uses one bounded session with the saved Lean Agent",
     async () => {
       const { status, body, calls, sessions } = await invoke(task);
       equal(status, 200);
@@ -155,10 +160,11 @@ for (const task of Object.keys(outputs) as Task[]) {
       const session = sessions[0];
       equal(session.agent_id, "agent_test");
       equal(Object.hasOwn(session, "model"), false);
-      equal(Object.hasOwn(session.agent, "model"), false);
+      equal(session.agent.model, undefined);
       equal(session.spend_control, { limit: 500 });
       equal(session.environment, {
         type: "openai_hosted",
+        network: { access: "disabled" },
         environment_template_id: "env_test",
       });
       const { instructions, text } = session.agent;
@@ -194,6 +200,7 @@ for (const task of Object.keys(outputs) as Task[]) {
       equal(status, 502);
       equal(sessions.length, 1);
       equal(typeof body.error, "string");
+      equal(body.pauseQueue, true);
     },
   );
 }
@@ -358,4 +365,31 @@ Deno.test("grading passes the question and handwritten answer in order", async (
     ),
     photos,
   );
+});
+
+Deno.test("explicit agent and template IDs are honored without list permissions", async () => {
+  const { sessions, status, calls } = await invoke("scan", "admin", outputs.scan, "configured");
+  equal(calls.includes("/v1/agents"), false);
+  equal(calls.includes("/v1/agents/environments/templates"), false);
+  equal(status, 200);
+  equal(sessions[0].agent_id, "agent_test");
+  equal(sessions[0].agent.model, undefined);
+  equal(sessions[0].environment, {
+    type: "openai_hosted",
+    network: { access: "disabled" },
+    environment_template_id: "env_test",
+  });
+});
+
+Deno.test("wrong project pauses before creating any sessions", async () => {
+  const { status, body, sessions } = await invoke("scan", "admin", outputs.scan, "wrong-project");
+  equal(status, 502);
+  equal(body.pauseQueue, true);
+  equal(sessions.length, 0);
+});
+Deno.test("missing optional template retains the saved agent and isolated hosted environment", async () => {
+  const { sessions, status } = await invoke("scan", "admin", outputs.scan, "no-template");
+  equal(status, 200);
+  equal(sessions[0].agent_id, "agent_test");
+  equal(sessions[0].environment, { type: "openai_hosted", network: { access: "disabled" } });
 });

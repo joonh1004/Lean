@@ -4,7 +4,7 @@ import { createDraftStore } from "./scanDraftStore";
 import React, { useEffect, useRef, useState } from "react";
 import QuestionRegistration from "./QuestionRegistration";
 import ScanQueueBar, { canSaveScan } from "./ScanQueueBar";
-import { createScanQueue } from "./scanQueue";
+import { canRetryScan, createScanQueue } from "./scanQueue";
 import { photoHash, createScanHistory } from "./scanHistory";
 
 const noLabels = {book_theme:null,book_step:null,problem_number:null};
@@ -177,7 +177,9 @@ export default function Registration({
         // A reload after dispatch must never bill a second time automatically.
         patch(id, { dispatched: true });
         if (!(await checkpoint()) || !live)
-          throw Error("임시 저장 후 다시 시도해 주세요.");
+          throw Object.assign(Error("임시 저장 후 다시 시도해 주세요."), {
+            pauseQueue: true,
+          });
         const result = await ai("scan", {
           subject: row.draft.subject,
         }, [
@@ -350,6 +352,7 @@ export default function Registration({
     const added = files.map((file, index) => {
       const row = empty(current.draft.subject, useFirst ? current.draft.textbook ?? lastBook.current : lastBook.current);
       if (!index && useFirst) {
+        row.edited = current.edited;
         row.draft = { ...current.draft, ...noLabels, photo: null, stars: current.draft.photo ? null : current.draft.stars };
         if (current.converted)
           for (const k of ["topic", "prompt", "answer"])
@@ -442,13 +445,30 @@ export default function Registration({
     });
   }
   function convert() {
-    if (locked(current) || !current.draft.photo) return;
+    const row = find(current.id);
+    if (storageError || !row || locked(row) || !row.draft.photo) return;
     history.current.refresh();
-    enqueue(current.id, {
-      photo: current.draft.photo,
-      auto: true,
-      group: new Set(),
-    });
+    const job = { photo: row.draft.photo, auto: true, group: new Set() };
+    if (rows.current.some(item => item.status === "paused")) {
+      if (rows.current.some(item => item.status === "running")) return;
+      patch(row.id, { job });
+      void pending.current.retry(row.id, job);
+    } else enqueue(row.id, job);
+  }
+  async function retryFailed() {
+    if (busy || storageError || rows.current.some(item => item.status === "running")) return;
+    const targets = rows.current.filter(canRetryScan);
+    const worker = pending.current;
+    const group = new Set();
+    history.current.refresh();
+    for (const { id } of targets) {
+      if (pending.current !== worker || rows.current.some(item => item.status === "running")) return;
+      const row = find(id);
+      if (!row || !canRetryScan(row)) continue;
+      const job = { photo: row.draft.photo, auto: true, group };
+      patch(id, { job });
+      if (!(await worker.retry(id, job))) return;
+    }
   }
   function store(targets) {
     run(async () => {
@@ -487,6 +507,7 @@ export default function Registration({
   const changed = (draft) =>
     patch(current.id, {
       draft,
+      edited: true,
       ...(draft.prompt !== current.draft.prompt
         ? { status: "ready", error: "" }
         : {}),
@@ -533,6 +554,7 @@ export default function Registration({
           busy={busy}
           onStop={() => pending.current.pause()}
           onResume={() => pending.current.resume()}
+          onRetryFailed={storageError ? null : retryFailed}
           onSaveAll={() => store(items.filter(canSaveScan))}
         />
       )}

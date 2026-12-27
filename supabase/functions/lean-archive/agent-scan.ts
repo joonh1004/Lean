@@ -17,7 +17,9 @@ type Message = {
   content: { type: string; text?: string }[];
 };
 
-export class AgentError extends Error {}
+export class AgentError extends Error {
+  constructor(message: string, readonly pauseQueue = false) { super(message); }
+}
 const invalid = "에이전트 응답을 확인할 수 없어요.";
 const base = "https://api.openai.com/v1/agents";
 
@@ -46,13 +48,13 @@ function userInput(input: unknown) {
 
 function checkSession(session: Session) {
   if (session.status === "budget_reached") {
-    throw new AgentError("에이전트 세션 지출 한도에 도달했어요.");
+    throw new AgentError("에이전트 세션 지출 한도에 도달했어요.", true);
   }
   if (session.status === "requires_action") {
     throw new AgentError("에이전트가 도구 승인을 기다리고 있어요.");
   }
   if (session.status === "failed") {
-    throw new AgentError("에이전트 환경 실행에 실패했어요.");
+    throw new AgentError("에이전트 환경 실행에 실패했어요.", true);
   }
 }
 
@@ -85,14 +87,14 @@ export async function runArchiveAgent(
     }
     if (response.status === 429) {
       throw new AgentError(
-        "에이전트 키의 사용량과 지출 한도를 확인해 주세요.",
+        "에이전트 키의 사용량과 지출 한도를 확인해 주세요.", true,
       );
     }
     if (response.status === 401 || response.status === 403) {
-      throw new AgentError(stage + " 실패 · 에이전트 키와 프로젝트 권한을 확인해 주세요.");
+      throw new AgentError(stage + " 실패 · 에이전트 키와 프로젝트 권한을 확인해 주세요.", true);
     }
     if (!response.ok) {
-      throw new AgentError("에이전트 " + stage + " 실패 (" + response.status + ").");
+      throw new AgentError("에이전트 " + stage + " 실패 (" + response.status + ").", response.status >= 500 || stage === "구성 조회" || stage === "세션 생성" || response.status === 404);
     }
     return await response.json();
   }
@@ -111,8 +113,10 @@ export async function runArchiveAgent(
       if (!page.last_id) throw new AgentError(invalid);
       cursor = "&after=" + encodeURIComponent(page.last_id);
     }
+    if (!matches.length && path === "/environments/templates") return undefined;
+    if (!matches.length) throw new AgentError("Lean Agent가 있는 프로젝트의 API 키를 등록해 주세요.", true);
     if (matches.length !== 1) {
-      throw new AgentError(name + " 이름과 프로젝트를 확인해 주세요.");
+      throw new AgentError(name + " 이름이 중복돼요. ID를 지정해 주세요.", true);
     }
     return matches[0].id;
   }
@@ -136,7 +140,8 @@ export async function runArchiveAgent(
       },
       environment: {
         type: "openai_hosted",
-        environment_template_id: templateId,
+        network: { access: "disabled" },
+        ...(templateId ? { environment_template_id: templateId } : {}),
       },
       spend_control: { limit: 500 },
       input: userInput(input),
@@ -188,12 +193,13 @@ export async function runArchiveAgent(
       }));
       return parsed;
     }
-    throw new AgentError("에이전트 " + stage + " 시간이 초과됐어요.");
+    throw new AgentError("에이전트 " + stage + " 시간이 초과됐어요.", true);
   } catch (error) {
     if (timeout.aborted) {
-      throw new AgentError("에이전트 " + stage + " 시간이 초과됐어요.");
+      throw new AgentError("에이전트 " + stage + " 시간이 초과됐어요.", true);
     }
     if (error instanceof AgentError) throw error;
+    if (error instanceof TypeError) throw new AgentError("에이전트 연결을 확인해 주세요.", true);
     throw new AgentError(invalid);
   }
 }

@@ -1,5 +1,5 @@
 import { createServer } from "vite";
-import { chromium } from "playwright";
+import { chromium, webkit } from "playwright";
 import assert from "node:assert/strict";
 import plugin from "./archive-images.js";
 import fs from "node:fs";
@@ -45,9 +45,10 @@ const server = await createServer({
 });
 await server.listen();
 const base = server.resolvedUrls.local[0];
-const b = await chromium.launch({ channel: "chrome" });
+const ipad = process.env.LEAN_TEST_IPAD === "1";
+const b = ipad ? await webkit.launch() : await chromium.launch({ channel: "chrome" });
 try {
-  const p = await b.newPage({ viewport: { width: 1180, height: 920 } });
+  const p = await b.newPage({ viewport: { width: 1180, height: 820 }, hasTouch: ipad, isMobile: ipad });
   p.setDefaultTimeout(10000);
   p.on("pageerror", (e) => console.log("error", e.message));
   p.on("response", (r) => {
@@ -62,7 +63,7 @@ try {
   const prompt = "테스트 문항 $2+3$의 값은?";
   js = `import React from 'react';import {createRoot} from 'react-dom/client';import Archive from './src/Archive.jsx';import {photoHash} from './src/scanHistory.js';
 window.saved=[];window.calls=Number(sessionStorage.getItem("calls")||0);window.active=0;window.high=0;window.reviews=[];const q={id:crypto.randomUUID(),created_at:'2026-01-01'};
-const client={functions:{invoke:async(name,opts)=>{const i=++window.calls;sessionStorage.setItem("calls",String(i));window.high=Math.max(window.high,++window.active);await new Promise(r=>setTimeout(r,190));window.active--;if(i===window.fail)return {error:{}};window.sent=opts.body;return {data:{prompt:${JSON.stringify(prompt)},topic:'단원 '+i,answer:''}}}},from(name){if(name==="lean_scan_feedback")return {select(){return this},eq(){return this},order(){return this},range(){return {data:window.reviews}},upsert(x){window.reviews=[{...x,created_at:new Date().toISOString()}];return {}},delete(){window.reviews=[];return this}};return {select(){return this},eq(){return this},order(){return this},range(){if(name==="lean_saved_scan_hashes")return {data:JSON.parse(sessionStorage.getItem("savedHashes")||"[]")};return {data:name==="lean_questions"?[{id:"en",subject:"영어",topic:"문법",prompt:"Test",purpose:"",created_at:"2026-01-01"}]:[]}},in(){return {data:[q]}},insert(x){window.saved.push(x);Object.assign(q,x,{id:crypto.randomUUID()});return this},async single(){if(q.photo){const hashes=JSON.parse(sessionStorage.getItem("savedHashes")||"[]");hashes.push({id:q.id,photo_hash:await photoHash(q.photo)});sessionStorage.setItem("savedHashes",JSON.stringify(hashes))}return {data:q}}}}};
+const client={functions:{invoke:async(name,opts)=>{const i=++window.calls;sessionStorage.setItem("calls",String(i));window.high=Math.max(window.high,++window.active);await new Promise(r=>setTimeout(r,190));window.active--;if(i===window.fail)return {error:{context:{json:async()=>({error:"키 확인",pauseQueue:true})}}};window.sent=opts.body;return {data:{prompt:${JSON.stringify(prompt)},topic:'단원 '+i,answer:''}}}},from(name){if(name==="lean_scan_feedback")return {select(){return this},eq(){return this},order(){return this},range(){return {data:window.reviews}},upsert(x){window.reviews=[{...x,created_at:new Date().toISOString()}];return {}},delete(){window.reviews=[];return this}};return {select(){return this},eq(){return this},order(){return this},range(){if(name==="lean_saved_scan_hashes")return {data:JSON.parse(sessionStorage.getItem("savedHashes")||"[]")};return {data:name==="lean_questions"?[{id:"en",subject:"영어",topic:"문법",prompt:"Test",purpose:"",created_at:"2026-01-01"}]:[]}},in(){return {data:[q]}},insert(x){window.saved.push(x);Object.assign(q,x,{id:crypto.randomUUID()});return this},async single(){if(q.photo){const hashes=JSON.parse(sessionStorage.getItem("savedHashes")||"[]");hashes.push({id:q.id,photo_hash:await photoHash(q.photo)});sessionStorage.setItem("savedHashes",JSON.stringify(hashes))}return {data:q}}}}};
 createRoot(document.querySelector('section')).render(<Archive client={client} owner="8f43ed9e-e029-448a-b69f-dfeec4be51ae"/>);`;
 
   await p.goto(base + "check", {waitUntil:"domcontentloaded",timeout:20000});
@@ -199,6 +200,31 @@ createRoot(document.querySelector('section')).render(<Archive client={client} ow
   await reopen();
   await wait(1);
   assert.equal(await count(), 1);
+  // A project failure must stop the batch without losing existing work.
+  await p.evaluate(() => { window.fail = 6; });
+  await paste("gold", "black", "white", "pink", "cyan", "navy", "brown");
+  const stopped = f.locator(".sq-pick small[data-state=paused]");
+  await stopped.nth(5).waitFor();
+  assert.deepEqual(await status(), [6, 1, 0]);
+  assert.equal(await count(), 8);
+  assert.equal(await topic.inputValue(), "단원 5");
+  await reopen();
+  await stopped.nth(5).waitFor();
+  assert.deepEqual(await status(), [6, 0, 0]);
+  await p.evaluate(() => { window.fail = 7; });
+  await btn("실패 1개 다시 변환").click();
+  await btn("실패 1개 다시 변환").waitFor();
+  assert.equal(await stopped.count(), 6);
+  assert.deepEqual(await status(), [7, 1, 0]);
+  await f.locator(".sq-pick").nth(1).click();
+  await btn("AI 문항 변환").click();
+  await wait(2);
+  assert.equal(await stopped.count(), 6);
+  assert.deepEqual(await status(), [8, 1, 0]);
+  await btn("이어서 변환").click();
+  await wait(8);
+  assert.deepEqual(await status(), [14, 1, 0]);
+  assert.equal(await f.locator(".sq-pick small[data-state=failed]").count(), 0);
   console.log("PASS");
 } finally {
   await b.close();

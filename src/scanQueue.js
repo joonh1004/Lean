@@ -1,3 +1,18 @@
+export function canRetryScan(item) {
+  const { draft } = item;
+  return Boolean(
+    item.status === "failed" &&
+    draft?.photo &&
+    draft.photo !== item.failedPhoto &&
+    !item.edited &&
+    !item.converted &&
+    !draft.prompt?.trim() &&
+    !draft.topic?.trim() &&
+    !draft.answer?.trim() &&
+    !draft.purpose?.trim()
+  );
+}
+
 // Map insertion order is the FIFO order. Only queued entries can be removed.
 export function createScanQueue({ process, update }) {
   const pending = new Map();
@@ -5,13 +20,10 @@ export function createScanQueue({ process, update }) {
   let paused = false;
   let disposed = false;
 
-  async function drain() {
-    if (active || paused || disposed || !pending.size) return;
-    const [id, job] = pending.entries().next().value;
-    pending.delete(id);
+  async function start(id, job) {
     active = { id };
     update(id, "running");
-    if (disposed) return;
+    if (disposed) return false;
     let status = "ready";
     let result;
     try {
@@ -19,11 +31,20 @@ export function createScanQueue({ process, update }) {
     } catch (error) {
       status = "failed";
       result = error;
+      if (error?.pauseQueue === true && pending.size) setPaused(true);
     }
     active = null;
-    if (disposed) return;
+    if (disposed) return false;
     update(id, status, result);
-    void drain();
+    drain();
+    return !(status === "failed" && result?.pauseQueue === true);
+  }
+
+  function drain() {
+    if (active || paused || disposed || !pending.size) return;
+    const [id, job] = pending.entries().next().value;
+    pending.delete(id);
+    void start(id, job);
   }
 
   function setPaused(value) {
@@ -33,7 +54,7 @@ export function createScanQueue({ process, update }) {
       if (disposed || paused !== value) return;
       if (pending.has(id)) update(id, value ? "paused" : "waiting");
     }
-    if (!paused) void drain();
+    if (!paused) drain();
   }
 
   return {
@@ -42,8 +63,13 @@ export function createScanQueue({ process, update }) {
         return false;
       pending.set(id, job);
       update(id, paused ? "paused" : "waiting");
-      void drain();
+      drain();
       return true;
+    },
+    retry(id, job) {
+      if (disposed || active || pending.has(id)) return false;
+      // A manual retry runs only this photo, even if the queue is paused.
+      return start(id, job);
     },
     pause() {
       setPaused(true);

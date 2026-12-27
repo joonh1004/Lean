@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { setImmediate as tick } from "node:timers/promises";
-import { createScanQueue } from "../src/scanQueue.js";
+import { canRetryScan, createScanQueue } from "../src/scanQueue.js";
 
 function deferred() {
   let resolve, reject;
@@ -70,6 +70,62 @@ test("failure preserves the exception and advances to the next job", async () =>
     [2, "ready", 42],
   ]);
   assert.equal(events.at(-3)[2], error);
+});
+
+test("a shared failure stops waiting scans until an explicit resume", async () => {
+  const { queue, events, starts } = fixture();
+  const a = deferred(), b = deferred(), c = deferred();
+  const error = Object.assign(new Error("server setup required"), { pauseQueue: true });
+  queue.add(1, a);
+  queue.add(2, b);
+  a.reject(error);
+  await tick();
+  queue.add(3, c);
+  assert.deepEqual(starts, [1]);
+  assert.deepEqual(events.slice(-3), [
+    [2, "paused"],
+    [1, "failed", error],
+    [3, "paused"],
+  ]);
+  const failedRetry = deferred();
+  const failedRetryResult = queue.retry(1, failedRetry);
+  failedRetry.reject(error);
+  assert.equal(await failedRetryResult, false);
+  const retry = deferred();
+  const retryResult = queue.retry(1, retry);
+  assert.equal(queue.retry(3, c), false);
+  retry.resolve(1);
+  assert.equal(await retryResult, true);
+  assert.deepEqual(starts, [1, 1, 1]);
+  queue.resume();
+  b.resolve(2);
+  c.resolve(3);
+  await tick();
+  assert.deepEqual(starts, [1, 1, 1, 2, 3]);
+});
+
+test("a shared failure with no waiting scans does not leave an invisible pause", async () => {
+  const { queue, starts } = fixture();
+  const a = deferred(), b = deferred();
+  queue.add(1, a);
+  a.reject(Object.assign(new Error("unavailable"), { pauseQueue: true }));
+  await tick();
+  queue.add(2, b);
+  b.resolve(2);
+  await tick();
+  assert.deepEqual(starts, [1, 2]);
+});
+
+test("only untouched failed photos without a converted result can be retried", () => {
+  const draft = { photo: "photo", prompt: "", topic: "", answer: "", purpose: "" };
+  const failed = { status: "failed", draft };
+  assert.equal(canRetryScan(failed), true);
+  assert.equal(canRetryScan({ ...failed, draft: { ...draft, photo: null } }), false);
+  assert.equal(canRetryScan({ ...failed, failedPhoto: draft.photo }), false);
+  assert.equal(canRetryScan({ ...failed, edited: true }), false);
+  assert.equal(canRetryScan({ ...failed, converted: { prompt: "previous output" } }), false);
+  assert.equal(canRetryScan({ ...failed, draft: { ...draft, answer: "manual answer" } }), false);
+  assert.equal(canRetryScan({ ...failed, status: "ready" }), false);
 });
 
 test("pause finishes current, holds new work, and resumes in order after removal", async () => {

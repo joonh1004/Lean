@@ -37,7 +37,7 @@ export async function handle(req: Request) {
     const key = Deno.env.get("OPENAI_AGENT_API_KEY");
     if (!key) {
       return reply(
-        { error: "서버에 OPENAI_AGENT_API_KEY를 먼저 등록해 주세요." },
+        { error: "서버에 OPENAI_AGENT_API_KEY를 먼저 등록해 주세요.", pauseQueue: true },
         503,
       );
     }
@@ -177,7 +177,7 @@ export async function handle(req: Request) {
     }
     return reply(result);
   } catch (error) {
-    if (error instanceof AgentError) return reply({ error: error.message }, 502);
+    if (error instanceof AgentError) return reply({ error: error.message, pauseQueue: error.pauseQueue }, 502);
     return reply({ error: "AI 처리 실패. 연결과 입력을 확인해 주세요." }, 502);
   }
 }

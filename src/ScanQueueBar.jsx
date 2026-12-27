@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from "react";
+import { canRetryScan } from "./scanQueue";
 
 export const queueCss = `
 .scan-queue,.sq-list,.sq-item,.sq-actions,.sq-pick{display:flex;align-items:center}
@@ -47,6 +48,7 @@ export default function ScanQueueBar({
   onRemove,
   onStop,
   onResume,
+  onRetryFailed,
   onAdd,
   onSaveAll,
   busy,
@@ -56,6 +58,7 @@ export default function ScanQueueBar({
   const running = items.some((item) => item.status === "running");
   const paused = items.some((item) => item.status === "paused");
   const count = items.filter(canSaveScan).length;
+  const retryCount = items.filter(canRetryScan).length;
 
   useEffect(() => {
     const node = active.current;
@@ -126,6 +129,11 @@ export default function ScanQueueBar({
         {paused && (
           <button type="button" disabled={busy} onClick={() => onResume()}>
             이어서 변환
+          </button>
+        )}
+        {retryCount > 0 && (
+          <button type="button" disabled={busy || running || !onRetryFailed} onClick={onRetryFailed}>
+            실패 {retryCount}개 다시 변환
           </button>
         )}
         <button
