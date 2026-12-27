@@ -23,6 +23,20 @@ export class AgentError extends Error {
 const invalid = "에이전트 응답을 확인할 수 없어요.";
 const base = "https://api.openai.com/v1/agents";
 
+// Only log known permission vocabulary, never raw provider messages or user input.
+const diagnosticTerms = new Set((
+  "missing scope scopes permission permissions restricted unrestricted role roles owner admin member project organization org user service account application key keys api " +
+  "access allowed allow denied forbidden insufficient enabled disabled authorized unauthorized supported unsupported required requires feature beta preview tier billing paid credits quota spend spending limit limits budget control controls hard monthly " +
+  "verified verify verification model models inference responses response read write create use list run agent agents sessions session environment environments template hosted openai_hosted sandbox sandboxes network tools files file image images input output policy policies region country ip allowlist endpoint resource method invalid token authentication credentials " +
+  "not only must cannot currently available unavailable please contact support dashboard settings data retention zero storage store tracing logs log streaming stream safety group groups blocked organization_access"
+).split(" "));
+export function permissionHints(message: unknown) {
+  if (typeof message !== "string") return [];
+  return (message.toLowerCase().match(/[a-z0-9_-]+(?:[.][a-z0-9_-]+)*/g) ?? [])
+    .filter(word => diagnosticTerms.has(word) || /^api[.][a-z_.]{1,64}[.](read|write|create|connect)$/.test(word))
+    .slice(0, 80);
+}
+
 function userInput(input: unknown) {
   if (!Array.isArray(input)) {
     throw new AgentError("에이전트 입력을 확인해 주세요.");
@@ -79,11 +93,17 @@ export async function runArchiveAgent(
     if (!response.ok) {
       const error = await response.json().catch(() => null);
       const code = error?.error?.code;
+      const hints = [401, 403].includes(response.status) ? permissionHints(error?.error?.message) : [];
       console.warn("lean_agent_error", JSON.stringify({
         task, stage, status: response.status,
+        operation: body ? "create" : path.startsWith("/sessions/") ? "poll" : path.split("?")[0] || "agents",
+        hints,
         code: typeof code === "string" && /^[a-z_]{1,64}$/.test(code) ? code : null,
         requestId: response.headers.get("x-request-id"),
       }));
+      if (response.status === 403 && (hints.join(" ").includes("model read access") || hints.includes("api.model.read"))) {
+        throw new AgentError("모델 접근이 거절됐어요. 키의 List models 권한과 프로젝트의 모델 설정을 확인해 주세요.", true);
+      }
     }
     if (response.status === 429) {
       throw new AgentError(

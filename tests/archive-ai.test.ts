@@ -35,7 +35,7 @@ async function invoke(
   task: Task,
   access = "admin",
   scanResult: typeof outputs.scan = outputs.scan,
-  agent: "ok" | "failure" | "missing-key" | "configured" | "wrong-project" | "no-template" = "ok",
+  agent: "ok" | "failure" | "missing-key" | "configured" | "model-read" | "wrong-project" | "no-template" = "ok",
   images: string[] = task === "scan" ? [image] : [],
 ) {
   const originalFetch = globalThis.fetch;
@@ -88,6 +88,7 @@ async function invoke(
           case "/v1/agents/sessions":
             equal(req.method, "POST");
             sessions.push(await req.json());
+            if (agent === "model-read") return Response.json({error:{code:"forbidden",message:"Model requires model read access."}}, {status:403});
             return agent === "failure"
               ? new Response(null, { status: 403 })
               : Response.json({ id: "sess_test", status: "running" });
@@ -392,4 +393,18 @@ Deno.test("missing optional template retains the saved agent and isolated hosted
   equal(status, 200);
   equal(sessions[0].agent_id, "agent_test");
   equal(sessions[0].environment, { type: "openai_hosted", network: { access: "disabled" } });
+});
+
+Deno.test("permission diagnostics identify scopes without logging private values", async () => {
+  const { permissionHints } = await import("../supabase/functions/lean-archive/agent-scan.ts");
+  equal(permissionHints("Missing scopes: api.agents.write, api.responses.write. sk-private proj_hidden student@example.com"), ["missing","scopes","api.agents.write","api.responses.write"]);
+  equal(permissionHints(null), []);
+});
+
+Deno.test("model read denial directs the key owner to List models and stops the batch", async () => {
+  const { status, body, sessions } = await invoke("scan", "admin", outputs.scan, "model-read");
+  equal(status, 502);
+  equal(body.pauseQueue, true);
+  equal(body.error.includes("List models"), true);
+  equal(sessions.length, 1);
 });
