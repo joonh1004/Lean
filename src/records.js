@@ -84,6 +84,18 @@ export function createRecord(
     ? { ...common, done: false, dueDate: draft.dueDate ?? null }
     : { ...common, time: draft.time ?? null };
 }
+// Older completed tasks only have their original calendar date.
+export function calendarDate(record) {
+  if (record.type !== "task") return record.date;
+  if (record.done) return record.completedDate ?? record.date;
+  return null;
+}
+
+export function visibleOnHome(task, today) {
+  if (task.done) return calendarDate(task) === today;
+  return !task.isSample || task.date === today;
+}
+
 export function deleteRecord(store, id) {
   const source = store.records.find((r) => r.id === id);
   return {
@@ -128,6 +140,7 @@ export function parseRecords(raw) {
         ids(r.linkedRecordIds) &&
         (r.type === "task"
           ? typeof r.done === "boolean" &&
+            (r.completedDate == null || validDate(r.completedDate)) &&
             (r.dueDate === null || validDate(r.dueDate))
           : r.type === "event"
             ? r.time === null || typeof r.time === "string"

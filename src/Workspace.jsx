@@ -16,6 +16,8 @@ import { dateKey, monthDays } from "./calendar";
 import { recordColor } from "./recordColors";
 import { localWrite, workspaceStorage } from "./workspaceStorage.js";
 import {
+  calendarDate,
+  visibleOnHome,
   createRecord,
   updateRecord,
   deleteRecord,
@@ -118,8 +120,26 @@ export default function Workspace({ client, owner, logoSlot, isAdmin, sampleTask
   const records = data.store?.records || [],
     tasks = records.filter((r) => r.type === "task"),
     events = records.filter((r) => r.type === "event");
-  const today = dateKey(new Date()),
-    days = monthDays(month.getFullYear(), month.getMonth()),
+  const [today, setToday] = useState(() => dateKey(new Date()));
+  useEffect(() => {
+    let timer;
+    function refreshDay() {
+      clearTimeout(timer);
+      const now = new Date();
+      setToday(dateKey(now));
+      const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      timer = setTimeout(refreshDay, midnight - now);
+    }
+    refreshDay();
+    window.addEventListener("focus", refreshDay);
+    document.addEventListener("visibilitychange", refreshDay);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("focus", refreshDay);
+      document.removeEventListener("visibilitychange", refreshDay);
+    };
+  }, []);
+  const days = monthDays(month.getFullYear(), month.getMonth()),
     items = mode === "할 일" ? tasks : events;
   const surface = editor ? "editor" : detail ? "detail" : null;
   useEffect(() => { void read(); }, []);
@@ -135,7 +155,11 @@ export default function Workspace({ client, owner, logoSlot, isAdmin, sampleTask
   }
   async function toggle(item) {
     try {
-      await commit(updateRecord(data.store, item.id, { done: !item.done }));
+      const checkedOn = dateKey(new Date());
+      await commit(updateRecord(data.store, item.id, {
+        done: !item.done,
+        completedDate: item.done ? null : checkedOn,
+      }));
     } catch {
       setData((previous) => ({
         ...previous,
@@ -287,14 +311,14 @@ export default function Workspace({ client, owner, logoSlot, isAdmin, sampleTask
     navigate("archive");
   }
 
-  const selectedItems = items.filter(item => item.date === selected);
+  const selectedItems = items.filter(item => calendarDate(item) === selected);
   const eventDay = shift(today, eventOffset);
   const eventDate = new Date(eventDay + "T12:00:00");
   const eventLabel = eventDate.toLocaleDateString("ko-KR", {
     year: eventDay.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric",
     month: "long", day: "numeric", weekday: "short",
   });
-  const todayTasks = tasks.filter(item => item.date === today);
+  const todayTasks = tasks.filter(item => visibleOnHome(item, today));
   const completed = todayTasks.filter(item => item.done).length;
   return (
     <div className="shell lean-workspace">
@@ -454,7 +478,7 @@ export default function Workspace({ client, owner, logoSlot, isAdmin, sampleTask
             </div>
             <div className="grid">
               {days.map((day, index) => {
-                const list = items.filter((r) => r.date === day),
+                const list = items.filter((r) => calendarDate(r) === day),
                   outside = Number(day.slice(5, 7)) !== month.getMonth() + 1;
                 return (
                   <button
@@ -555,7 +579,7 @@ export default function Workspace({ client, owner, logoSlot, isAdmin, sampleTask
                 {Number(selected.slice(5, 7))}월 {Number(selected.slice(-2))}일
               </h2>
               <div className="detail-count">
-                <span>{items.filter((r) => r.date === selected).length}개</span>
+                <span>{selectedItems.length}개</span>
                 <button
                   className="add-record"
                   aria-label={`${mode} 추가`}
@@ -573,9 +597,7 @@ export default function Workspace({ client, owner, logoSlot, isAdmin, sampleTask
                 </p>
               )}
               <div className="detail-list">
-                {items
-                  .filter((r) => r.date === selected)
-                  .map((item) => row(item, "detail"))}
+                {selectedItems.map((item) => row(item, "detail"))}
               </div>
             </section>
           )}

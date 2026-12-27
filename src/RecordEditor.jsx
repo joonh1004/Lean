@@ -94,24 +94,26 @@ export default function RecordEditor({
             </p>
           )}
         </div>
-        <div className="field">
-          <label htmlFor="record-date">{task ? "실행 예정일" : "날짜"}</label>
-          <input
-            id="record-date"
-            type="date"
-            value={draft.date}
-            required
-            disabled={!!pending}
-            aria-invalid={Boolean(errors.date)}
-            aria-describedby={errors.date ? "error-date" : undefined}
-            onChange={(e) => set("date", e.target.value)}
-          />
-          {errors.date && (
-            <p id="error-date" className="field-error">
-              {errors.date}
-            </p>
-          )}
-        </div>
+        {!task && (
+          <div className="field">
+            <label htmlFor="record-date">날짜</label>
+            <input
+              id="record-date"
+              type="date"
+              value={draft.date}
+              required
+              disabled={!!pending}
+              aria-invalid={Boolean(errors.date)}
+              aria-describedby={errors.date ? "error-date" : undefined}
+              onChange={(e) => set("date", e.target.value)}
+            />
+            {errors.date && (
+              <p id="error-date" className="field-error">
+                {errors.date}
+              </p>
+            )}
+          </div>
+        )}
         <div className="optional-field">
           {expanded ? (
             <>
@@ -181,11 +183,6 @@ export default function RecordEditor({
             ))}
           </select>
         </div>
-        {task && draft.dueDate && draft.date > draft.dueDate && (
-          <p className="date-warning" role="status">
-            실행 예정일이 마감일 이후예요.
-          </p>
-        )}
         {failure && (
           <p className="field-error" role="alert">
             {failure}

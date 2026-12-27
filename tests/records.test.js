@@ -208,3 +208,27 @@ test("only calendar records accept a known preset on creation", async () => {
     undefined,
   );
 });
+
+test("home carries unfinished tasks and calendar only shows completed dates", async () => {
+  const { createRecord, calendarDate, visibleOnHome, updateRecord, parseRecords } =
+    await import("../src/records.js");
+  const task = createRecord({
+    type: "task", title: "복습", date: "2026-12-28", dueDate: "2027-01-05", color: "green",
+  }, "a");
+  for (const day of ["2026-12-27", "2026-12-28", "2027-01-01"]) {
+    assert.equal(visibleOnHome(task, day), true);
+  }
+  assert.equal(calendarDate(task), null);
+  const checked = updateRecord({ version: 1, records: [task] }, task.id,
+    { done: true, completedDate: "2027-01-01" });
+  const restored = parseRecords(JSON.stringify(checked)).records[0];
+  assert.equal(calendarDate(restored), "2027-01-01");
+  assert.equal(visibleOnHome(restored, "2027-01-01"), true);
+  assert.equal(visibleOnHome(restored, "2027-01-02"), false);
+  assert.equal(restored.color, task.color);
+  assert.equal(restored.dueDate, task.dueDate);
+  assert.equal(calendarDate({ ...task, done: true }), task.date);
+  assert.equal(calendarDate({ ...restored, done: false }), null);
+  assert.equal(calendarDate({ type: "event", date: task.date }), task.date);
+  assert.equal(visibleOnHome({ ...task, isSample: true }, "2027-01-01"), false);
+});
