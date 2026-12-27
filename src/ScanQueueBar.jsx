@@ -18,7 +18,17 @@ export const queueCss = `
 .sq-actions{gap:6px;flex-wrap:wrap}
 .sq-actions button{padding:8px 12px;min-height:40px;font-size:14px}
 @media(max-width:800px){.scan-queue{flex-direction:column;align-items:stretch;gap:6px}.sq-list{flex:auto}.sq-actions button{flex:auto;min-height:44px;padding:6px 8px;font-size:13px}}
-@media print{.scan-queue{display:none}}
+.scan-meter{display:flex;align-items:center;gap:12px;margin:14px 3px 20px;min-height:26px;color:#172e58;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+.scan-meter small{color:#64728a;font-size:13px;font-weight:500}
+.scan-meter strong{min-width:40px;text-align:right;color:#2156d8;font-size:15px}
+.scan-track{flex:1;height:7px;background:#dce3f1;border-radius:10px;overflow:hidden}
+.scan-track>div{height:100%;border-radius:inherit;background:linear-gradient(100deg,#172f66,#2254d0 64%,#387cff);position:relative;overflow:hidden}
+.scan-track .moving:after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 25%,#ffffff50,transparent 75%);animation:scan-glint 1.65s ease-in-out infinite}
+@keyframes scan-glint{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+.scan-meter.is-failed span,.scan-meter.is-failed strong{color:#a24416}
+.scan-meter.is-failed .scan-track>div{background:#c67444}
+@media(prefers-reduced-motion:reduce){.scan-track .moving:after{animation:none}.scan-track>div{transition:none}}
+@media print{.scan-meter,.scan-queue{display:none}}
 `;
 
 const states = {

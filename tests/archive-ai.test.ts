@@ -21,7 +21,7 @@ type AgentSession = {
   };
   spend_control: { limit: number };
   environment: { type: string; environment_template_id?: string; network: { access: string } };
-  input: { content: { type: string; image_url?: string }[] }[];
+  input: { content: { type: string; image_url?: string; text?: string }[] }[];
 };
 const image = "data:image/jpeg;base64,/9j/";
 
@@ -37,7 +37,10 @@ async function invoke(
   scanResult: typeof outputs.scan = outputs.scan,
   agent: "ok" | "failure" | "missing-key" | "configured" | "model-read" | "wrong-project" | "no-template" = "ok",
   images: string[] = task === "scan" ? [image] : [],
+  progress: boolean | { ticket: string; owner?: string } = false,
 ) {
+  const resume = typeof progress === "object" ? progress : null;
+  const owner = resume?.owner ?? "tester";
   const originalFetch = globalThis.fetch;
   const originalGet = Deno.env.get;
   const env: Record<string, string> = {
@@ -52,6 +55,7 @@ async function invoke(
   }
   const calls: string[] = [];
   const sessions: AgentSession[] = [];
+  const sessionGate = progress && !resume && task === "scan" ? Promise.withResolvers<void>() : null;
   try {
     Deno.env.get = ((name: string) => env[name]) as typeof originalGet;
     globalThis.fetch = async (input, init) => {
@@ -59,14 +63,14 @@ async function invoke(
       const url = new URL(req.url);
       calls.push(url.pathname);
       if (req.url === "https://db.invalid/auth/v1/user") {
-        return Response.json({ id: "tester" }, {
+        return Response.json({ id: owner }, {
           status: access === "invalid" ? 401 : 200,
         });
       }
       if (
         url.origin === env.SUPABASE_URL &&
         url.pathname === "/rest/v1/lean_sync_workspace" &&
-        url.searchParams.get("owner_id") === "eq.tester"
+        url.searchParams.get("owner_id") === "eq." + owner
       ) {
         return Response.json([{ role: access }]);
       }
@@ -88,6 +92,7 @@ async function invoke(
           case "/v1/agents/sessions":
             equal(req.method, "POST");
             sessions.push(await req.json());
+            await sessionGate?.promise;
             if (agent === "model-read") return Response.json({error:{code:"forbidden",message:"Model requires model read access."}}, {status:403});
             return agent === "failure"
               ? new Response(null, { status: 403 })
@@ -127,23 +132,133 @@ async function invoke(
         body: JSON.stringify({
           task,
           model: "client-override",
-          data: { model: "nested-override", prompt: "1+1", count: 1 },
+          data: resume
+            ? { progress: true, resume: true, ticket: resume.ticket }
+            : { model: "nested-override", prompt: "1+1", count: 1, ...(progress ? { progress: true } : {}) },
           images,
         }),
       }),
     );
+    const contentType = res.headers.get("content-type")?.split(";")[0];
+    let body;
+    if (contentType === "text/event-stream") {
+      const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
+      const first = await reader.read();
+      equal(first.value, ":ping\n\n");
+      let frames = "";
+      if (!resume) {
+        const setup = await reader.read();
+        equal(setup.value, 'data: {"progress":40}\n\n');
+        sessionGate?.resolve();
+        frames += setup.value;
+      }
+      for (;;) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        frames += chunk.value;
+      }
+      body = frames.split("\n\n").filter((frame) => frame.startsWith("data: "))
+        .map((frame) => JSON.parse(frame.slice(6)));
+    } else body = await res.json();
     equal(calls.includes("/v1/responses"), false);
     return {
       status: res.status,
-      body: await res.json(),
+      body,
+      contentType,
       calls,
       sessions,
     };
   } finally {
+    sessionGate?.resolve();
     globalThis.fetch = originalFetch;
     Deno.env.get = originalGet;
   }
 }
+
+Deno.test("opt-in scan streams confirmed stages and the original scan result", async () => {
+  const { status, body, contentType, sessions } = await invoke("scan", "admin", outputs.scan, "ok", [image], true);
+  equal(status, 200);
+  equal(contentType, "text/event-stream");
+  equal(typeof body[1].ticket, "string");
+  equal(body, [
+    { progress: 40 }, { progress: 55, ticket: body[1].ticket }, { progress: 70 }, { progress: 85 }, { progress: 95 },
+    { result: outputs.scan },
+  ]);
+  equal(sessions.length, 1);
+  equal(JSON.parse(sessions[0].input[0].content[0].text!), {
+    model: "nested-override", prompt: "1+1", count: 1,
+  });
+});
+
+Deno.test("a valid scan ticket resumes the existing session without creating a second one", async () => {
+  const original = await invoke("scan", "admin", outputs.scan, "ok", [image], true);
+  const { status, body, contentType, calls, sessions } = await invoke(
+    "scan", "admin", outputs.scan, "ok", [], { ticket: original.body[1].ticket },
+  );
+  equal(status, 200);
+  equal(contentType, "text/event-stream");
+  equal(body, [{ progress: 85 }, { progress: 95 }, { result: outputs.scan }]);
+  equal(sessions.length, 0);
+  equal(calls.filter((path) => path.startsWith("/v1/")), [
+    "/v1/agents/sessions/sess_test/turns",
+    "/v1/agents/sessions/sess_test/items",
+  ]);
+});
+
+Deno.test("tampered and other-owner scan tickets are rejected before any provider call", async () => {
+  const original = await invoke("scan", "admin", outputs.scan, "ok", [image], true);
+  const ticket: string = original.body[1].ticket;
+  const [payload, signature] = ticket.split(".");
+  const replacement = signature.startsWith("A") ? "B" : "A";
+  for (const resume of [
+    { ticket: payload + "." + replacement + signature.slice(1) },
+    { ticket, owner: "another-owner" },
+  ]) {
+    const { status, body, contentType, calls } = await invoke("scan", "admin", outputs.scan, "ok", [], resume);
+    equal(status, 400);
+    equal(contentType, "application/json");
+    equal(typeof body.error, "string");
+    equal(body.pauseQueue, false);
+    equal(calls.filter((path) => path.startsWith("/v1/")), []);
+  }
+});
+
+Deno.test("scan tickets expire after ten minutes", async () => {
+  const original = await invoke("scan", "admin", outputs.scan, "ok", [image], true);
+  const now = Date.now;
+  const expired = now() + 10 * 60 * 1000;
+  try {
+    Date.now = () => expired;
+    const { status, calls } = await invoke(
+      "scan", "admin", outputs.scan, "ok", [], { ticket: original.body[1].ticket },
+    );
+    equal(status, 400);
+    equal(calls.filter((path) => path.startsWith("/v1/")), []);
+  } finally {
+    Date.now = now;
+  }
+});
+
+Deno.test("opt-in scan sends one terminal error without reporting unfinished stages", async () => {
+  const { status, body, contentType, sessions } = await invoke("scan", "admin", outputs.scan, "failure", [image], true);
+  equal(status, 200);
+  equal(contentType, "text/event-stream");
+  equal(body, [
+    { progress: 40 },
+    { error: "세션 생성 실패 · 에이전트 키와 프로젝트 권한을 확인해 주세요.", pauseQueue: true },
+  ]);
+  equal(sessions.length, 1);
+});
+
+Deno.test("progress flag does not start a stream for unauthorized requests or other tasks", async () => {
+  const unauthorized = await invoke("scan", "editor", outputs.scan, "ok", [image], true);
+  equal(unauthorized.status, 403);
+  equal(unauthorized.contentType, "application/json");
+  equal(unauthorized.sessions.length, 0);
+  const grade = await invoke("grade", "admin", outputs.scan, "ok", [], true);
+  equal(grade.contentType, "application/json");
+  equal(grade.body, outputs.grade);
+});
 
 for (const task of Object.keys(outputs) as Task[]) {
   Deno.test(

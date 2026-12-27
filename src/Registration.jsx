@@ -1,3 +1,4 @@
+import ScanProgress from "./ScanProgress";
 import {readFigure} from "./QuestionPaper";
 import { pastePhotos } from "./clipboardPhotos";
 import { createDraftStore } from "./scanDraftStore";
@@ -77,6 +78,7 @@ export default function Registration({
     persist.current?.();
   }
   const rows = useRef(items);
+  const [meter, setMeter] = useState(null);
   const pending = useRef(null);
   const history = useRef(null);
   const picker = useRef(null),
@@ -154,6 +156,10 @@ export default function Registration({
     history.current = seen;
     const worker = createScanQueue({
       async process(job, id) {
+        function progress(percent) {
+          if (live && job.auto) setMeter(prev => ({ id, percent: Math.max(prev?.id===id ? prev.percent : 0,percent), at: Date.now() }));
+        }
+        progress(0);
         const photo = job.file ? await picture(job.file) : job.photo;
         if (!live) return;
         const row = find(id);
@@ -163,6 +169,7 @@ export default function Registration({
             draft: { ...row.draft, photo },
             revision: row.revision + 1,
           });
+        progress(10);
         const hash = await photoHash(photo);
         if (!live) return;
         const sameDraft = rows.current.some(
@@ -174,17 +181,19 @@ export default function Registration({
           return { duplicate: true, previous: job.previous };
         if (!live) return;
         if (!job.auto) return { status: "manual" };
+        progress(20);
         // A reload after dispatch must never bill a second time automatically.
         patch(id, { dispatched: true });
         if (!(await checkpoint()) || !live)
           throw Object.assign(Error("임시 저장 후 다시 시도해 주세요."), {
             pauseQueue: true,
           });
+        progress(30);
         const result = await ai("scan", {
           subject: row.draft.subject,
         }, [
           photo,
-        ]);
+        ], progress);
         if (!live) return;
         if (!result?.prompt?.trim()) {
           if (row.converted) throw Error("수정 결과를 읽을 수 없어요. 기존 추출본을 유지했어요.");
@@ -226,6 +235,7 @@ export default function Registration({
       },
       update(id, status, value) {
         if (!live) return;
+        if (status === "running") setMeter(null);
         if (status === "ready") {
           if (value.duplicate) {
             if (value.archived) setDuplicates(count => count + 1);
@@ -240,6 +250,7 @@ export default function Registration({
             } else discard(id);
             return;
           }
+          if (value.status === "ready") setMeter({ id, percent:100, at:Date.now() });
           patch(id, { job: null, dispatched: false, error: "", ...value });
         } else if (status === "failed")
           patch(id, {
@@ -558,6 +569,7 @@ export default function Registration({
           onSaveAll={() => store(items.filter(canSaveScan))}
         />
       )}
+      <ScanProgress items={items} meter={meter} />
       <label className="book-field">교재명
         <input maxLength={100} list="lean-textbooks" value={current.draft.textbook ?? ""}
           onChange={event=>setBook(event.target.value)}/>

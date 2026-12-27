@@ -1,9 +1,14 @@
+export type AgentProgress = (percent: 40 | 55 | 70 | 85 | 95) => void;
+
 type AgentOptions = {
   task: string;
   key: string;
   input: unknown;
   instructions: string;
   schema: Record<string, unknown>;
+  progress?: AgentProgress;
+  onSession?: (sessionId: string) => Promise<void>;
+  resumeSessionId?: string;
 };
 type Page<T> = { data: T[]; has_more?: boolean; last_id?: string };
 type Session = { id: string; status: string; agent?: { model?: string } };
@@ -73,7 +78,7 @@ function checkSession(session: Session) {
 }
 
 export async function runArchiveAgent(
-  { task, key, input, instructions, schema }: AgentOptions,
+  { task, key, input, instructions, schema, progress, onSession, resumeSessionId }: AgentOptions,
 ): Promise<Record<string, unknown>> {
   const timeout = AbortSignal.timeout(105000);
   const headers = {
@@ -141,7 +146,7 @@ export async function runArchiveAgent(
     return matches[0].id;
   }
 
-  try {
+  async function createSession() {
     const [agentId, templateId] = await Promise.all([
       lookup("", "Lean Agent", "LEAN_AGENT_ID"),
       lookup(
@@ -150,9 +155,10 @@ export async function runArchiveAgent(
         "LEAN_AGENT_ENV_TEMPLATE_ID",
       ),
     ]);
+    progress?.(40);
     // Never replay creation after a timeout: each POST can start a billed turn.
     stage = "세션 생성";
-    const session = await request<Session>("/sessions", {
+    return await request<Session>("/sessions", {
       agent_id: agentId,
       agent: {
         instructions,
@@ -167,27 +173,35 @@ export async function runArchiveAgent(
       input: userInput(input),
       stream: false,
     });
+  }
+
+  try {
+    const session: Session = resumeSessionId ? { id: resumeSessionId, status: "" } : await createSession();
     checkSession(session);
     if (!session.id) throw new AgentError(invalid);
+    if (!resumeSessionId) await onSession?.(session.id);
+    if (session.status === "running") progress?.(70);
     stage = "실행 확인";
     const path = "/sessions/" + encodeURIComponent(session.id);
     for (let poll = 0; !timeout.aborted; poll++) {
       if (poll > 0) await new Promise((resolve) => setTimeout(resolve, 1500));
-      if (poll % 4 === 3) checkSession(await request<Session>(path));
+      if (!resumeSessionId && poll % 4 === 3) checkSession(await request<Session>(path));
       const turns = await request<Page<Turn>>(
         path + "/turns?order=desc&limit=20",
       );
       const turn = turns.data.find((t) => t.subagent_id == null);
+      if (turn?.status === "in_progress") progress?.(70);
       if (!turn || turn.status === "queued" || turn.status === "in_progress") {
         continue;
       }
       if (turn.status === "waiting") {
-        checkSession(await request<Session>(path));
+        if (!resumeSessionId) checkSession(await request<Session>(path));
         continue;
       }
       if (turn.status !== "completed" || !turn.id) {
         throw new AgentError("에이전트가 요청을 완료하지 못했어요.");
       }
+      progress?.(85);
       stage = "결과 조회";
       const items = await request<Page<Message>>(
         path + "/items?order=desc&limit=100",
@@ -207,10 +221,12 @@ export async function runArchiveAgent(
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
         throw new AgentError(invalid);
       }
-      console.log("lean_meter", JSON.stringify({
-        task, api: "agents", model: session.agent?.model, status: turn.status,
-        input: turn.usage?.input_tokens, output: turn.usage?.output_tokens,
-      }));
+      if (!resumeSessionId) {
+        console.log("lean_meter", JSON.stringify({
+          task, api: "agents", model: session.agent?.model, status: turn.status,
+          input: turn.usage?.input_tokens, output: turn.usage?.output_tokens,
+        }));
+      }
       return parsed;
     }
     throw new AgentError("에이전트 " + stage + " 시간이 초과됐어요.", true);

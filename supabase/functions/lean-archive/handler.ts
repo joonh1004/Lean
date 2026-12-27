@@ -1,5 +1,6 @@
 import { basePrompt } from "./scan.ts";
-import { runArchiveAgent, AgentError } from "./agent-scan.ts";
+import { runArchiveAgent, AgentError, type AgentProgress } from "./agent-scan.ts";
+import { issueScanTicket, readScanTicket } from "./scan-resume.ts";
 // Set only after the owner has confirmed the grading examples and rubric.
 import { starRubric } from "./star-rubric.ts";
 
@@ -9,6 +10,49 @@ const cors = {
     "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
+const invalidScan = "문항 추출 결과를 확인할 수 없어요.";
+const unavailable = "AI 처리 실패. 연결과 입력을 확인해 주세요.";
+const invalidTicket = "다시 연결할 문항 추출 요청을 확인할 수 없어요.";
+type ScanProgress = (percent: Parameters<AgentProgress>[0], ticket?: string) => void;
+
+function streamScan(run: (progress: ScanProgress) => Promise<Record<string, unknown> | null>) {
+  const encoder = new TextEncoder();
+  let cancelled = false;
+  let heartbeat: ReturnType<typeof setInterval>;
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      let lastMilestone = 0;
+      const send = (frame: string) => {
+        if (!cancelled) controller.enqueue(encoder.encode(frame));
+      };
+      const emit = (event: unknown) => send("data: " + JSON.stringify(event) + "\n\n");
+      const ping = () => send(":ping\n\n");
+      ping();
+      heartbeat = setInterval(ping, 5000);
+      void run((percent, ticket) => {
+        if (percent <= lastMilestone) return;
+        lastMilestone = percent;
+        emit({ progress: percent, ticket });
+      }).then(
+        (result) => emit(result ? { result } : { error: invalidScan, pauseQueue: false }),
+        (error) => emit(error instanceof AgentError
+          ? { error: error.message, pauseQueue: error.pauseQueue }
+          : { error: unavailable, pauseQueue: false }),
+      ).finally(() => {
+        clearInterval(heartbeat);
+        if (!cancelled) controller.close();
+      });
+    },
+    cancel() {
+      cancelled = true;
+      clearInterval(heartbeat);
+    },
+  });
+  return new Response(stream, {
+    headers: { ...cors, "Content-Type": "text/event-stream", "Cache-Control": "no-cache, no-transform" },
+  });
+}
+
 export async function handle(req: Request) {
   const reply = (data: unknown, status = 200) =>
     Response.json(data, { headers: cors, status });
@@ -77,6 +121,15 @@ export async function handle(req: Request) {
     if (images.some((image: string) => image.length > 1048576)) {
       return reply({ error: "사진 크기를 줄여 주세요." }, 413);
     }
+    const reportProgress = task === "scan" && data?.progress === true;
+    let resumeSessionId: string | undefined;
+    if (task === "scan" && data?.resume === true) {
+      const session = reportProgress && images.length === 0
+        ? await readScanTicket(key, id, data.ticket)
+        : null;
+      if (!session) return reply({ error: invalidTicket, pauseQueue: false }, 400);
+      resumeSessionId = session;
+    }
     const str = { type: "string" };
     const properties = task === "scan"
       ? {
@@ -98,17 +151,22 @@ export async function handle(req: Request) {
         feedback: str,
       }
       : { order: { type: "array", items: { type: "integer" } } };
+    let inputData = data;
+    if (task === "scan" && data && typeof data === "object" && !Array.isArray(data)) {
+      const { progress: _progress, resume: _resume, ticket: _ticket, ...scanData } = data;
+      inputData = scanData;
+    }
     const input = [{
       role: "user" as const,
       content: [
-        { type: "input_text" as const, text: JSON.stringify(data ?? {}) },
+        { type: "input_text" as const, text: JSON.stringify(inputData ?? {}) },
         ...images.map((image_url: string) => ({
           type: "input_image" as const,
           image_url,
         })),
       ],
     }];
-    const result = await runArchiveAgent({
+    const options = {
       task,
       key,
       input,
@@ -121,7 +179,26 @@ export async function handle(req: Request) {
         required: Object.keys(properties),
         additionalProperties: false,
       },
-    });
+    };
+    if (task === "scan") {
+      const scan = async (progress?: ScanProgress) => {
+        const result = await runArchiveAgent({
+          ...options,
+          progress,
+          resumeSessionId,
+          onSession: progress && (async (sessionId) => {
+            progress(55, await issueScanTicket(key, id, sessionId));
+          }),
+        });
+        if (!normalizeScan(result)) return null;
+        progress?.(95);
+        return result;
+      };
+      if (reportProgress) return streamScan(scan);
+      const result = await scan();
+      return result ? reply(result) : reply({ error: invalidScan }, 502);
+    }
+    const result = await runArchiveAgent(options);
     if (task === "grade" && (
       typeof result.result !== "string" || !["correct", "wrong", "unsure"].includes(result.result) ||
       typeof result.feedback !== "string" || result.feedback.length > 3000
@@ -129,55 +206,57 @@ export async function handle(req: Request) {
     if (task === "exam" && (
       !Array.isArray(result.order) || !result.order.every(Number.isInteger)
     )) return reply({ error: "선별 결과를 확인할 수 없어요." }, 502);
-    if (task === "scan") {
-      if (typeof result.prompt !== "string" || typeof result.topic !== "string" ||
-        typeof result.answer !== "string") {
-        return reply({ error: "문항 추출 결과를 확인할 수 없어요." }, 502);
-      }
-      for (
-        const [field, limit] of Object.entries({
-          book_theme: 40,
-          book_step: 24,
-          problem_number: 24,
-        })
-      ) {
-        const value = typeof result[field] === "string"
-          ? result[field].trim()
-          : "";
-        if (!value || value.length > limit || /[\r\n]|\[확인\]/.test(value)) {
-          delete result[field];
-        } else result[field] = value;
-      }
-      const prompt = String(result.prompt);
-      const start = prompt.lastIndexOf("①");
-      if (start > 0) {
-        const stem = prompt.slice(0, start).trimEnd();
-        const options = prompt.slice(start);
-        // Numbered steps or conditions can also use circled digits.
-        const completeQuestion = /[?？]$|(?:시오|구하라|고르라)[.]?$/u.test(stem) ||
-          /(?:[?？]|시오[.]?)\s*\n(?:@box |@figure |\||[(（]가[)）])/u.test(stem);
-        if (
-          completeQuestion && options.includes("②") &&
-          (/^[①-⑤]/u.test(String(result.answer).trim()) || /②[^③]*③[^④]*④[^⑤]*⑤/u.test(options)) &&
-          !/[?？]|시오[.]?|^@(?:box|figure) |^\||\[확인\]/mu.test(options)
-        ) {
-          result.prompt = stem;
-        }
-      }
-      const answer = typeof result.answer === "string"
-        ? result.answer.trim().replace(/^[①-⑤]\s*/u, "")
-        : "";
-      const uncertain = !String(result.prompt).trim() ||
-        /\[(?:그림\s*)?확인\]/.test(result.prompt + answer);
-      if (!starRubric) delete result.stars;
-      else if (uncertain || ![1, 2, 3, 4, 5].some((star) => star === result.stars)) {
-        result.stars = null;
-      }
-      result.answer = uncertain || answer.length > 1500 ? "" : answer;
-    }
     return reply(result);
   } catch (error) {
     if (error instanceof AgentError) return reply({ error: error.message, pauseQueue: error.pauseQueue }, 502);
-    return reply({ error: "AI 처리 실패. 연결과 입력을 확인해 주세요." }, 502);
+    return reply({ error: unavailable }, 502);
   }
+}
+
+function normalizeScan(result: Record<string, unknown>) {
+  if (typeof result.prompt !== "string" || typeof result.topic !== "string" ||
+    typeof result.answer !== "string") {
+    return false;
+  }
+  for (
+    const [field, limit] of Object.entries({
+      book_theme: 40,
+      book_step: 24,
+      problem_number: 24,
+    })
+  ) {
+    const value = typeof result[field] === "string"
+      ? result[field].trim()
+      : "";
+    if (!value || value.length > limit || /[\r\n]|\[확인\]/.test(value)) {
+      delete result[field];
+    } else result[field] = value;
+  }
+  const prompt = String(result.prompt);
+  const start = prompt.lastIndexOf("①");
+  if (start > 0) {
+    const stem = prompt.slice(0, start).trimEnd();
+    const options = prompt.slice(start);
+    // Numbered steps or conditions can also use circled digits.
+    const completeQuestion = /[?？]$|(?:시오|구하라|고르라)[.]?$/u.test(stem) ||
+      /(?:[?？]|시오[.]?)\s*\n(?:@box |@figure |\||[(（]가[)）])/u.test(stem);
+    if (
+      completeQuestion && options.includes("②") &&
+      (/^[①-⑤]/u.test(String(result.answer).trim()) || /②[^③]*③[^④]*④[^⑤]*⑤/u.test(options)) &&
+      !/[?？]|시오[.]?|^@(?:box|figure) |^\||\[확인\]/mu.test(options)
+    ) {
+      result.prompt = stem;
+    }
+  }
+  const answer = typeof result.answer === "string"
+    ? result.answer.trim().replace(/^[①-⑤]\s*/u, "")
+    : "";
+  const uncertain = !String(result.prompt).trim() ||
+    /\[(?:그림\s*)?확인\]/.test(result.prompt + answer);
+  if (!starRubric) delete result.stars;
+  else if (uncertain || ![1, 2, 3, 4, 5].some((star) => star === result.stars)) {
+    result.stars = null;
+  }
+  result.answer = uncertain || answer.length > 1500 ? "" : answer;
+  return true;
 }

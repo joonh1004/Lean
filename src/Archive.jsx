@@ -1,3 +1,4 @@
+import { readProgress } from "./progressStream";
 import { archiveQuestion } from "./archiveQuestion";
 import ReviewImageButton from "./ReviewImageButton";
 import ReviewButton from "./ReviewButton";
@@ -358,20 +359,34 @@ function Panel({ client, owner, root, reviewRequest, onReviewCount, onReviewTopi
   useEffect(() => {
     run(load);
   }, []);
-  async function ai(task, data, images = []) {
-    const { data: result, error } = await client.functions.invoke(
-      "lean-archive",
-      { body: { task, data, images } },
-    );
-    if (error || (task === "scan" && result?.pauseQueue === true)) {
-      const info = error ? await error.context?.json?.().catch(() => null) : result;
-      const failure = Error(
-        info?.error || "AI 호출 실패. 로그인과 서버 설정을 확인해 주세요.",
+  async function ai(task, data, images = [], report) {
+    let ticket;
+    async function request(resume) {
+      const { data: result, error } = await client.functions.invoke(
+        "lean-archive",
+        { body: resume
+            ? { task:"scan", data:{progress:true,resume:true,ticket}, images:[] }
+            : { task, data: report ? {...data,progress:true} : data, images } },
       );
-      if (task === "scan" && info?.pauseQueue === true) failure.pauseQueue = true;
-      throw failure;
+      if (error || (task === "scan" && result?.pauseQueue === true)) {
+        const info = error ? await error.context?.json?.().catch(() => null) : result;
+        const failure = Error(
+          info?.error || ([401,403].includes(error?.context?.status)
+            ? "로그인 상태와 접근 권한을 확인해 주세요."
+            : error?.context?.status ? "서버 응답 오류 (" + error.context.status + ")"
+            : "연결이 끊겨 결과를 확인하지 못했어요."),
+        );
+        if (task === "scan" && (info?.pauseQueue === true || !info)) failure.pauseQueue = true;
+        throw failure;
+      }
+      if (report && result?.body?.getReader) return readProgress(result, report, value => { ticket = value; });
+      return result;
     }
-    return result;
+    try { return await request(false); }
+    catch (failure) {
+      if (!ticket || !failure.disconnected || task !== "scan") throw failure;
+      return request(true);
+    }
   }
   const history = new Map();
   for (const a of attempts) {
