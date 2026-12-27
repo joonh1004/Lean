@@ -63,7 +63,7 @@ export default function Workspace({ client, owner, logoSlot, isAdmin, sampleTask
   const sampleView = isAdmin &&
     new URLSearchParams(location.search).get("view") === "calendar-sample";
   const [view, setView] = useState(sampleView ? "calendar" : "today"),
-    [mode, setMode] = useState("할 일");
+    [mode, setMode] = useState("일정");
   const [month, setMonth] = useState(() =>
     sampleView
       ? new Date(2026, 7, 1)
@@ -188,7 +188,7 @@ export default function Workspace({ client, owner, logoSlot, isAdmin, sampleTask
     await commit(deleteRecord(data.store, id));
     setEditor((current) => current === editor ? null : current);
   }
-  function calendar(type = "할 일", day = today) {
+  function calendar(type = "일정", day = today) {
     if (problemSave.isPending()) return;
     const date = new Date(day + "T12:00:00");
     setMode(type);
@@ -248,10 +248,26 @@ export default function Workspace({ client, owner, logoSlot, isAdmin, sampleTask
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
   }, [surface]);
+  const swipeStart = useRef(null);
   const move = (n) => {
-    setMonth(new Date(month.getFullYear(), month.getMonth() + n, 1));
+    setMonth(current => new Date(current.getFullYear(), current.getMonth() + n, 1));
     setSelected(null);
   };
+  function beginSwipe(event) {
+    swipeStart.current = event.touches.length === 1 ? event.touches[0] : null;
+  }
+  function finishSwipe(event) {
+    const start = swipeStart.current;
+    swipeStart.current = null;
+    if (!start || event.touches.length || event.changedTouches.length !== 1) return;
+    const end = event.changedTouches[0];
+    if (end.identifier !== start.identifier) return;
+    const dx = end.clientX - start.clientX;
+    const dy = end.clientY - start.clientY;
+    if (Math.abs(dx) < 54 || Math.abs(dx) < 1.5 * Math.abs(dy)) return;
+    if (event.cancelable) event.preventDefault();
+    move(dx < 0 ? 1 : -1);
+  }
   function add(type, date, event) {
     edit(type, date, null, event);
   }
@@ -416,7 +432,13 @@ export default function Workspace({ client, owner, logoSlot, isAdmin, sampleTask
           </section>
         ) : (
           <div className="calendar-board">
-          <section className="calendar" aria-label="월간 캘린더">
+          <section
+            className="calendar"
+            aria-label="월간 캘린더"
+            onTouchStart={beginSwipe}
+            onTouchEnd={finishSwipe}
+            onTouchCancel={() => { swipeStart.current = null; }}
+          >
             <div className="toolbar">
               <div className="month-nav">
                 <h2>
@@ -441,7 +463,7 @@ export default function Workspace({ client, owner, logoSlot, isAdmin, sampleTask
               </div>
               <div className="calendar-actions">
                 <div className="tabs" role="tablist" aria-label="캘린더 종류">
-                  {["할 일", "일정"].map((x) => (
+                  {["일정", "할 일"].map((x) => (
                     <button
                       role="tab"
                       aria-label={x}

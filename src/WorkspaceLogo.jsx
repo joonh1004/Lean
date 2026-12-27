@@ -5,7 +5,7 @@ export function WorkspaceLogo({ image }) {
   if (image?.startsWith?.("data:image/png;base64,")) {
     return <img className="custom-logo" src={image} alt="" />;
   }
-  return <>j<span>·</span></>;
+  return <img className="custom-logo" src={import.meta.env.BASE_URL + "lean-l.svg"} alt="" />;
 }
 
 async function resizeLogo(file) {

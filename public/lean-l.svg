@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none">
+  <defs>
+    <linearGradient id="leanGrad" x1="0" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#101E40"/>
+      <stop offset="40%" stop-color="#183574"/>
+      <stop offset="76%" stop-color="#2252CA"/>
+      <stop offset="100%" stop-color="#367AFF"/>
+    </linearGradient>
+  </defs>
+  <rect width="24" height="24" rx="5.76" fill="white"/><path d="M 5.80 17.80 C 11.20 13.80, 16.40 8.60, 16.30 5.20 C 16.20 2.50, 12.80 2.40, 11.40 6.20 C 9.80 10.60, 8.20 16.00, 9.00 18.90 C 9.80 21.30, 14.40 21.10, 18.40 17.00" stroke="url(#leanGrad)" stroke-width="2.35" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
