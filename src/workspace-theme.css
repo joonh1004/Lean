@@ -50,17 +50,36 @@ body:has(.lean-workspace){background:#f2f3f5;color:#18191d}
   background:linear-gradient(108deg,#101e40,#183574 40%,#2252ca 76%,#367aff);
   box-shadow:inset 0 1px 0 #ffffff36,0 5px 13px #0d3eac21
 }
-.today-board .today-panel{border:0;border-radius:30px;padding:24px;min-height:322px;align-self:stretch}
+.today-board .today-panel {
+  border: 0;
+  border-radius: 30px;
+  padding: 24px;
+  min-height: 322px;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+}
+.today-list {
+  flex: 1 1 0px;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: #dbe1ed transparent;
+}
+.today-list::-webkit-scrollbar { width: 6px; }
+.today-list::-webkit-scrollbar-thumb { background: #dbe1ed; border-radius: 6px; }
+.today-board .today-list .today-item { padding-block: 8px; }
+.today-list:focus-visible {
+  outline: 2px solid #3868ad;
+  outline-offset: 2px;
+}
 .today-panel-title{gap:6px;flex-wrap:wrap;margin-bottom:16px}
 .today-board .today-panel-title button,.today-board .edit-entry{border-radius:24px;background:#f3f5f8;color:#38445a;font-size:13px;border:0;min-height:36px}
 .today-board .today-item{align-items:center;border-color:#edf0f4;overflow-wrap:anywhere}
 .today-board .today-item .full-title{font-size:15px}
 .today-board .today-item input{accent-color:#245fe7}
 .today-board .today-item time+span{border-left:3px solid #386bfa;padding-left:12px}
-.day-progress{color:#727783;font-size:14px}
-.day-progress progress{display:block;margin:18px 0 12px;width:100%;height:6px;border:0;border-radius:6px;overflow:hidden;accent-color:#245fe7}
-.day-progress progress::-webkit-progress-bar{background:#ecf0f7}
-.day-progress progress::-webkit-progress-value{background:linear-gradient(90deg,#19419e,#387aff);border-radius:6px}
 .calendar-board{display:grid;grid-template-columns:minmax(0,2.5fr) minmax(245px,1fr);gap:16px;align-items:start}
 .calendar-board .calendar,.calendar-summary{border:0;border-radius:28px;background:white;padding:22px;min-width:0}
 .calendar-summary{position:sticky;top:16px;overflow-wrap:anywhere}
@@ -96,7 +115,7 @@ body:has(.lean-workspace){background:#f2f3f5;color:#18191d}
   .lean-workspace .workspace-header nav[aria-label]{justify-content:safe center;gap:4px}
   .lean-workspace .workspace-header nav button{min-width:40px;min-height:44px;padding:0 10px}
   .today-board{grid-template-columns:minmax(0,1fr)}.day-focus{flex-direction:column;align-items:stretch;min-height:345px}
-  .day-glass{width:auto;margin-top:48px}.today-board .today-panel{min-height:0}
+  .day-glass{width:auto;margin-top:48px}
   .calendar-board .calendar{padding:12px}.calendar-board .day{min-height:63px}.calendar-board .date{margin:0}
   .calendar-board .entry{font-size:11px;padding:2px}.calendar-board .entry-mark{display:none}
   .calendar-board .weekdays>div{padding:8px 0}.calendar-board .month-nav{flex-wrap:wrap}

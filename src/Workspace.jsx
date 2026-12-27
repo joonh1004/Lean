@@ -319,7 +319,6 @@ export default function Workspace({ client, owner, logoSlot, isAdmin, sampleTask
     month: "long", day: "numeric", weekday: "short",
   });
   const todayTasks = tasks.filter(item => visibleOnHome(item, today));
-  const completed = todayTasks.filter(item => item.done).length;
   return (
     <div className="shell lean-workspace">
       {logoSlot && data.store && createPortal(
@@ -403,17 +402,13 @@ export default function Workspace({ client, owner, logoSlot, isAdmin, sampleTask
                       <button onClick={() => setEventOffset(0)}>오늘</button>
                     </div>
                   )}
-                  {list.length ? (
-                    list.map((item) => row(item, "today"))
-                  ) : (
-                    <p className="empty">{label} 없음</p>
-                  )}
-                  {type === "task" && todayTasks.length > 0 && (
-                    <div className="day-progress">
-                      <progress aria-label="할 일 완료" value={completed} max={todayTasks.length} />
-                      {completed} / {todayTasks.length} 완료
-                    </div>
-                  )}
+                  <div className="today-list" key={day} role="group" aria-label={label + " 목록"} tabIndex={0}>
+                    {list.length ? (
+                      list.map((item) => row(item, "today"))
+                    ) : (
+                      <p className="empty">{label} 없음</p>
+                    )}
+                  </div>
                 </section>
               ))}
             </div>
