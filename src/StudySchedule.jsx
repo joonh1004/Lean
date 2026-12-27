@@ -254,7 +254,7 @@ function Table({
   }, [week, today]);
   return (
     <div className="st-scroll" ref={ref}>
-      <table style={{ minWidth: 105 + 94 * t.cols.length }}>
+      <table style={{ minWidth: `calc(var(--time-width, 105px) + ${t.cols.length} * var(--lesson-width, 94px))` }}>
         <thead>
           <tr>
             <th>시간</th>

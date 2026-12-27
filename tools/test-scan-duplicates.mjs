@@ -187,7 +187,7 @@ createRoot(document.querySelector('section')).render(<Archive client={client} ow
   await reopen();
   await btn("문제 사진 첨부").waitFor();
   await paste("red", "blue", "green");
-  await f.getByText(/재추출 인식/).waitFor();
+  await f.getByText(/이미 보관한 문항/).waitFor();
   await f.locator(".scan-queue").waitFor({ state: "hidden" });
   await btn("문제 사진 첨부").waitFor();
   assert.deepEqual(await status(), [4, 0, 0]);

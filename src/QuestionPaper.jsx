@@ -140,6 +140,28 @@ function PaperTable({ table }) {
   </div>;
 }
 
+// Older scans prefix each condition with @box, sometimes with blank lines.
+function groupLines(stem) {
+  const marker = /^[(（][가나다라마바사아자차카타파하][)）]/u;
+  const groups = [];
+  for (const row of stem.trim().split("\n")) {
+    const normalized = row.replace(/@box[ \t]+(?=[(（][가나다라마바사아자차카타파하][)）])/gu, "");
+    const parts = normalized.trimStart().startsWith("@")
+      ? [row]
+      : normalized.split(/[ \t]+(?=[(（][가나다라마바사아자차카타파하][)）](?=\s|\$))/u);
+    for (const part of parts) {
+      const line = part.trim();
+      const condition = marker.test(line);
+      const previous = groups.at(-1);
+      if (!line && previous?.condition) continue;
+      const content = condition ? line : part;
+      if (condition && previous?.condition) previous.lines.push(content);
+      else groups.push({ condition, lines: [content] });
+    }
+  }
+  return groups;
+}
+
 export default function QuestionPaper({ prompt, number = 1 }) {
   const text = String(prompt ?? "").replace(/\r\n?/g, "\n").trim()
     .replace(/^(?:문제\s*)?\d{1,3}[.)]\s+/, "")
@@ -154,12 +176,7 @@ export default function QuestionPaper({ prompt, number = 1 }) {
     ? <PaperTable key={key} table={tables.get(line.trim())} />
     : <Line key={key} text={line} />;
   };
-  const groups = [];
-  for (const line of stem.trim().split("\n").flatMap(row=>row.trim().startsWith("@") ? [row] : row.split(/[ \t]+(?=\([가나다라마]\)\s)/))) {
-    const condition = /^\([가나다라마]\)/.test(line.trimStart());
-    if (condition && groups.at(-1)?.condition) groups.at(-1).lines.push(line);
-    else groups.push({ condition, lines: [line] });
-  }
+  const groups = groupLines(stem);
   return <div className="lean-paper">
     <strong className="qp-no">{number}.</strong>
     {groups.map(({ condition, lines }, i) => (

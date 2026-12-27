@@ -478,60 +478,30 @@ function Panel({ client, owner, root, reviewRequest, onReviewCount, onReviewTopi
   }
   const plan = planWrongExam(all.filter(q => q.subject === subject));
   const short = mode === 0 && plan.missing.some(Boolean);
-  async function exam(useAI) {
+  async function exam() {
     if (short) return;
-    if (mode === 0) {
-      let ranked=[];
-      if (useAI) {
-        const candidates=examCandidates(plan);
-        const {order}=await ai("exam",{
-          mode:modes[0],count:30,
-          items:candidates.map((q,n)=>({n,stars:q.stars,wrong:q.wrong,due:q.due<=now,
-            topic:q.topic,prompt:q.prompt.slice(0,300),purpose:q.purpose.slice(0,100)}))
-        });
-        ranked=[...new Set(order)].filter(i=>Number.isInteger(i)&&candidates[i]).map(i=>candidates[i]);
-        if (!ranked.length) throw Error("AI 선별 실패. 기본 출제를 이용해 주세요.");
-      }
-      P(composeWrongExam(plan,ranked));
-      F(modes[0]+(useAI?" · AI 선별":" · 기본 선별"));
-      return;
+    const candidates = mode === 0
+      ? examCandidates(plan)
+      : all.filter(q => q.subject === subject).slice(0, 90);
+    if (!candidates.length) throw Error("선택한 과목에 저장된 문제가 없어요.");
+    const count = Math.min(30, candidates.length);
+    const { order } = await ai("exam", {
+      mode: modes[mode], count,
+      items: candidates.map((q, n) => ({
+        n, stars: q.stars, topic: q.topic, wrong: q.wrong,
+        attempts: q.logs.length, due: q.due <= now,
+        prompt: q.prompt.slice(0, 300), purpose: q.purpose.slice(0, 100),
+      })),
+    });
+    const ranked = [...new Set(order)]
+      .filter(i => Number.isInteger(i) && candidates[i])
+      .map(i => candidates[i]);
+    const selectedPlan = mode === 0 ? planWrongExam(ranked) : null;
+    if (ranked.length !== count || selectedPlan?.missing.some(Boolean)) {
+      throw Error("선별 결과가 출제 조건과 맞지 않아요.");
     }
-    let list = all.filter((q) => q.subject === subject);
-    const weak = (q) => {
-      const a = list.filter((i) => i.topic === q.topic).flatMap((i) => i.logs);
-      return a.filter((x) => !x.correct).length / (a.length || 1);
-    };
-    const score = (q) =>
-      mode === 3
-        ? q.wrong * 5 + Number(q.due <= now)
-        : mode === 1
-          ? Number(/킬러|고난도|어려움/.test(q.topic + q.purpose)) * 100 +
-            q.wrong
-          : weak(q);
-    list = [...list].sort((a, b) => score(b) - score(a)).slice(0, 90);
-    if (!list.length) throw Error("선택한 과목에 저장된 문제가 없어요.");
-    if (useAI) {
-      const { order } = await ai("exam", {
-        mode: modes[mode],
-        count: Math.min(30, list.length),
-        items: list.map((q, n) => ({
-          n,
-          topic: q.topic,
-          prompt: q.prompt.slice(0, 300),
-          purpose: q.purpose.slice(0, 100),
-          wrong: q.wrong,
-          due: q.due <= now,
-        })),
-      });
-      const chosen = [...new Set(order)].filter(
-        (i) => Number.isInteger(i) && list[i],
-      );
-      if (chosen.length < Math.min(30, list.length))
-        throw Error("AI 선별 결과가 부족해요. 기본 출제를 이용해 주세요.");
-      list = chosen.map((i) => list[i]);
-    }
-    P(await withPhotos(list.slice(0, 30)));
-    F(modes[mode] + (useAI ? " · AI 선별" : " · 기본 선별"));
+    P(selectedPlan ? composeWrongExam(selectedPlan, ranked) : ranked);
+    F(modes[mode]);
   }
   function attachPhoto(image) {
     run(async () => {
@@ -853,15 +823,8 @@ function Panel({ client, owner, root, reviewRequest, onReviewCount, onReviewTopi
                   </div>
                 </> : <p>최대 30문항</p>}
                 <div className="tools">
-                  <button disabled={short} onClick={() => run(() => exam(false))}>
-                    기본 출제
-                  </button>
-                  <button
-                    className="main"
-                    disabled={short}
-                    onClick={() => run(() => exam(true))}
-                  >
-                    AI 자동 선별
+                  <button className="main" disabled={short} onClick={() => run(exam)}>
+                    문항 선별
                   </button>
                 </div>
                 </div>

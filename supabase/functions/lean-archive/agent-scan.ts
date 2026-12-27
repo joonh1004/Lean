@@ -1,28 +1,29 @@
-type ScanOptions = {
+type AgentOptions = {
+  task: string;
   key: string;
   input: unknown;
   instructions: string;
   schema: Record<string, unknown>;
 };
 type Page<T> = { data: T[]; has_more?: boolean; last_id?: string };
-type Session = { id: string; status: string };
-type Turn = { id: string; status: string; subagent_id?: string | null };
+type Session = { id: string; status: string; agent?: { model?: string } };
+type Turn = { id: string; status: string; subagent_id?: string | null; usage?: { input_tokens?: number; output_tokens?: number } };
 type Message = {
   type: string;
   role: string;
-  phase: string;
+  phase?: string | null;
   status: string;
   turn_id: string;
   content: { type: string; text?: string }[];
 };
 
-class ReviewError extends Error {}
+export class AgentError extends Error {}
 const invalid = "에이전트 응답을 확인할 수 없어요.";
 const base = "https://api.openai.com/v1/agents";
 
 function userInput(input: unknown) {
   if (!Array.isArray(input)) {
-    throw new ReviewError("검토 입력을 확인해 주세요.");
+    throw new AgentError("에이전트 입력을 확인해 주세요.");
   }
   const parts = input.flatMap((entry) =>
     entry?.role === "user" ? entry.content : entry
@@ -38,33 +39,34 @@ function userInput(input: unknown) {
     ) {
       return { type: "input_image", image_url: part.image_url };
     }
-    throw new ReviewError("검토 입력의 형식이나 크기를 확인해 주세요.");
+    throw new AgentError("에이전트 입력의 형식이나 크기를 확인해 주세요.");
   });
   return [{ role: "user", type: "message", content }];
 }
 
 function checkSession(session: Session) {
   if (session.status === "budget_reached") {
-    throw new ReviewError("에이전트 세션 지출 한도에 도달했어요.");
+    throw new AgentError("에이전트 세션 지출 한도에 도달했어요.");
   }
   if (session.status === "requires_action") {
-    throw new ReviewError("에이전트가 도구 승인을 기다리고 있어요.");
+    throw new AgentError("에이전트가 도구 승인을 기다리고 있어요.");
   }
   if (session.status === "failed") {
-    throw new ReviewError("에이전트 환경 실행에 실패했어요.");
+    throw new AgentError("에이전트 환경 실행에 실패했어요.");
   }
 }
 
-export async function reviewVisualScan(
-  { key, input, instructions, schema }: ScanOptions,
+export async function runArchiveAgent(
+  { task, key, input, instructions, schema }: AgentOptions,
 ): Promise<Record<string, unknown>> {
-  const timeout = AbortSignal.timeout(62000);
+  const timeout = AbortSignal.timeout(105000);
   const headers = {
     Authorization: "Bearer " + key,
     "OpenAI-Beta": "agents=v1",
     "Content-Type": "application/json",
   };
 
+  let stage = "구성 조회";
   async function request<T>(path: string, body?: unknown): Promise<T> {
     const response = await fetch(base + path, {
       headers,
@@ -72,16 +74,25 @@ export async function reviewVisualScan(
       method: body ? "POST" : "GET",
       body: body ? JSON.stringify(body) : undefined,
     });
+    if (!response.ok) {
+      const error = await response.json().catch(() => null);
+      const code = error?.error?.code;
+      console.warn("lean_agent_error", JSON.stringify({
+        task, stage, status: response.status,
+        code: typeof code === "string" && /^[a-z_]{1,64}$/.test(code) ? code : null,
+        requestId: response.headers.get("x-request-id"),
+      }));
+    }
     if (response.status === 429) {
-      throw new ReviewError(
+      throw new AgentError(
         "에이전트 키의 사용량과 지출 한도를 확인해 주세요.",
       );
     }
     if (response.status === 401 || response.status === 403) {
-      throw new ReviewError("에이전트 키와 프로젝트 권한을 확인해 주세요.");
+      throw new AgentError(stage + " 실패 · 에이전트 키와 프로젝트 권한을 확인해 주세요.");
     }
     if (!response.ok) {
-      throw new ReviewError("에이전트 요청 실패 (" + response.status + ").");
+      throw new AgentError("에이전트 " + stage + " 실패 (" + response.status + ").");
     }
     return await response.json();
   }
@@ -97,11 +108,11 @@ export async function reviewVisualScan(
       );
       matches.push(...page.data.filter((row) => row.name === name && row.id));
       if (!page.has_more) break;
-      if (!page.last_id) throw new ReviewError(invalid);
+      if (!page.last_id) throw new AgentError(invalid);
       cursor = "&after=" + encodeURIComponent(page.last_id);
     }
     if (matches.length !== 1) {
-      throw new ReviewError(name + " 이름과 프로젝트를 확인해 주세요.");
+      throw new AgentError(name + " 이름과 프로젝트를 확인해 주세요.");
     }
     return matches[0].id;
   }
@@ -116,6 +127,7 @@ export async function reviewVisualScan(
       ),
     ]);
     // Never replay creation after a timeout: each POST can start a billed turn.
+    stage = "세션 생성";
     const session = await request<Session>("/sessions", {
       agent_id: agentId,
       agent: {
@@ -131,7 +143,8 @@ export async function reviewVisualScan(
       stream: false,
     });
     checkSession(session);
-    if (!session.id) throw new ReviewError(invalid);
+    if (!session.id) throw new AgentError(invalid);
+    stage = "실행 확인";
     const path = "/sessions/" + encodeURIComponent(session.id);
     for (let poll = 0; !timeout.aborted; poll++) {
       if (poll > 0) await new Promise((resolve) => setTimeout(resolve, 1500));
@@ -143,33 +156,44 @@ export async function reviewVisualScan(
       if (!turn || turn.status === "queued" || turn.status === "in_progress") {
         continue;
       }
-      if (turn.status !== "completed" || !turn.id) {
-        throw new ReviewError("에이전트가 문항 검토를 마치지 못했어요.");
+      if (turn.status === "waiting") {
+        checkSession(await request<Session>(path));
+        continue;
       }
+      if (turn.status !== "completed" || !turn.id) {
+        throw new AgentError("에이전트가 요청을 완료하지 못했어요.");
+      }
+      stage = "결과 조회";
       const items = await request<Page<Message>>(
         path + "/items?order=desc&limit=100",
       );
-      const result = items.data.find((m) =>
+      const messages = items.data.filter((m) =>
         m.type === "message" && m.role === "assistant" &&
-        m.phase === "final_answer" && m.status === "completed" &&
+        m.status === "completed" &&
         m.turn_id === turn.id
       );
+      const result = messages.find((m) => m.phase === "final_answer") ??
+        messages.find((m) => m.phase == null);
       if (!result) continue;
       const output = result.content.filter((c) => c.type === "output_text").map(
         (c) => c.text,
       ).join("");
       const parsed = JSON.parse(output);
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-        throw new ReviewError(invalid);
+        throw new AgentError(invalid);
       }
+      console.log("lean_meter", JSON.stringify({
+        task, api: "agents", model: session.agent?.model, status: turn.status,
+        input: turn.usage?.input_tokens, output: turn.usage?.output_tokens,
+      }));
       return parsed;
     }
-    throw new ReviewError("에이전트 응답 대기 시간이 지났어요.");
+    throw new AgentError("에이전트 " + stage + " 시간이 초과됐어요.");
   } catch (error) {
     if (timeout.aborted) {
-      throw new ReviewError("에이전트 응답 대기 시간이 지났어요.");
+      throw new AgentError("에이전트 " + stage + " 시간이 초과됐어요.");
     }
-    if (error instanceof ReviewError) throw error;
-    throw new ReviewError(invalid);
+    if (error instanceof AgentError) throw error;
+    throw new AgentError(invalid);
   }
 }

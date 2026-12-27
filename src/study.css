@@ -72,7 +72,7 @@
   color: white;
 }
 .study .st-today small {
-  color: white;
+  color: inherit;
 }
 .study tbody th small {
   display: block;
@@ -620,8 +620,7 @@ body:has(.st-studio) {
   font-weight: 600;
   font-size: 18px;
 }
-.st-strip [data-focus],
-.st-week-card td button[data-selected] {
+.st-strip [data-focus] {
   box-shadow: inset 0 0 0 2px var(--accent, #9cabbe);
 }
 .st-weekly {
@@ -692,9 +691,32 @@ body:has(.st-studio) {
   margin-top: 4px;
 }
 .st-week-card table thead th.st-today {
-  color: #245acc;
-  background: #ecf2ff;
-  border-radius: 12px;
+  color: white;
+  background: linear-gradient(125deg, #14295c, #295ee6);
+  border-radius: 14px;
+  box-shadow: 0 3px 8px #183d961f;
+}
+.st-week-card table thead th.st-today button {
+  color: inherit;
+  opacity: 1;
+  -webkit-text-fill-color: currentColor;
+}
+.st-week-card td button[data-selected] {
+  position: relative;
+  box-shadow: none;
+}
+.st-week-card td button[data-selected]::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 2px;
+  pointer-events: none;
+  background: linear-gradient(125deg, #14295c, #295ee6 75%, #579bff);
+  -webkit-mask: linear-gradient(white 0 0) content-box, linear-gradient(white 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(white 0 0) content-box, linear-gradient(white 0 0);
+  mask-composite: exclude;
 }
 .st-week-card table td:not(.st-meal) button {
   min-height: 66px;
@@ -733,7 +755,30 @@ body:has(.st-studio) {
   width: 100%;
   margin-bottom: 18px;
 }
-@media (max-width: 1200px) {
+@media (min-width: 740px) and (max-width: 1280px) {
+  .st-week-grid { grid-template-columns: minmax(0, 2.45fr) minmax(204px, 1fr); gap: 14px; }
+  .st-week-card {
+    --time-width: 90px;
+    --lesson-width: 58px;
+    padding: 18px;
+  }
+  .st-week-card th:first-child { width: var(--time-width); }
+  .st-week-card th button, .st-week-card td button { padding-inline: 3px; }
+  .st-week-card th small { white-space: nowrap; }
+  .st-week-card table td:not(.st-meal) button { min-height: 58px; }
+  .st-detail { padding: 20px; }
+}
+@media (min-width: 740px) and (max-width: 940px) {
+  .st-week-grid { gap: 10px; }
+  .study .st-week-card, .study .st-detail { padding: 14px; border-radius: 22px; }
+  .st-week-card { --time-width: 82px; --lesson-width: 50px; }
+  .st-week-card table th, .st-week-card table td { padding: 2px; }
+  .st-week-card td button { font-size: 13px; }
+  .st-week-card .st-navigation { gap: 6px; }
+  .st-week-card .st-navigation strong { font-size: 17px; }
+  .st-detail h2 { font-size: 20px; }
+}
+@media (max-width: 739px) {
   .st-week-grid { grid-template-columns: minmax(0,1fr); }
   .st-detail { display:flex; flex-wrap:wrap; gap:14px 24px; align-items:center; }
   .st-detail p, .st-detail h2, .st-detail button { margin:0; border:none; width:auto; }

@@ -51,6 +51,16 @@ export default function Registration({
   const [selected, setSelected] = useState(items[0].id);
   const selectedRef = useRef(selected);
   const batchRef = useRef(false);
+  const [duplicates, setDuplicates] = useState(0);
+  useEffect(() => {
+    if (!duplicates) return;
+    if (!active) {
+      setDuplicates(0);
+      return;
+    }
+    const timer = setTimeout(() => setDuplicates(0), 3200);
+    return () => clearTimeout(timer);
+  }, [active, duplicates]);
   const [loaded, setLoaded] = useState(false);
   const [storageError, setStorageError] = useState("");
   const persist = useRef(null);
@@ -205,8 +215,6 @@ export default function Registration({
           };
         }
         job.group.add(hash);
-        if (result.visual_review === "fallback")
-          notify("에이전트 검토를 완료하지 못해 기존 추출 결과를 표시해요.");
         return {
           status: "ready",
           converted,
@@ -218,7 +226,7 @@ export default function Registration({
         if (!live) return;
         if (status === "ready") {
           if (value.duplicate) {
-            if (value.archived) notify("재추출 인식 · 보관함에 이미 저장된 문항이에요.");
+            if (value.archived) setDuplicates(count => count + 1);
             // Replacing a draft with a duplicate must not discard the original.
             if (value.previous) {
               commit(
@@ -313,6 +321,7 @@ export default function Registration({
   }
   function receive(files, replace = false) {
     if (!files.length || busy) return;
+    setDuplicates(0);
     notify("");
     const list = rows.current;
     const first = list[0];
@@ -500,6 +509,15 @@ export default function Registration({
     return active && storageError ? <p role="alert">{storageError}</p> : null;
   return (
     <section hidden={!active}>
+      {duplicates > 0 && (
+        <div className="duplicate-notice" role="status">
+          <svg width="19" height="19" viewBox="0 0 20 20" aria-hidden="true">
+            <circle cx="10" cy="10" r="10" fill="#e6efff" />
+            <path d="m5.6 10 3 3 5.8-6" fill="none" stroke="#245dde" strokeWidth="1.8" strokeLinecap="round" />
+          </svg>
+          {duplicates === 1 ? "이미 보관한 문항이에요" : `이미 보관한 문항 ${duplicates}개를 건너뛰었어요`}
+        </div>
+      )}
       {storageError && <p role="alert">{storageError}</p>}
       <div hidden>
         {input(picker, true)}

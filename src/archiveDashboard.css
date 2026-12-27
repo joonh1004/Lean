@@ -492,3 +492,25 @@ button.main,
 }
 .review-image::backdrop { background: #14203c55; }
 .review-image img { width: 100%; max-height: none; -webkit-touch-callout: default; }
+
+.duplicate-notice[role="status"] {
+  position: fixed;
+  top: auto;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: max-content;
+  max-width: 94%;
+  padding: 11px 17px;
+  font-size: 14px;
+  font-weight: 500;
+  background: white;
+  color: #273953;
+  border-radius: 28px;
+  border: 1px solid #e1e8f3;
+  box-shadow: 0 5px 24px #20334c18;
+  pointer-events: none;
+}

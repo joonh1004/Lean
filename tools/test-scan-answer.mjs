@@ -66,6 +66,10 @@ try {
     "|---|---|---|",
     "| I | A | B |",
     "@box 조건 $x>0$",
+    "@box (가) 첫 번째 조건",
+    "",
+    "@box (나) 두 번째 조건",
+    "(다) 세 번째 조건",
     '@figure {"kind":"cards","values":["1","2","3"]}',
     '@figure {"kind":"cube","cols":3,"rows":3,"depth":2,"points":[["A",0,0,0],["B",3,3,2],["C",3,0,0],["D",3,1,0]]}',
     '@figure {"kind":"roads","cols":5,"rows":3,"segments":[[0,0,5,0],[0,0,0,3]],"points":[["A",0,3],["P",2,0]]}',
@@ -153,6 +157,8 @@ createRoot(document.querySelector('section')).render(<Archive client={client} ow
   assert.equal(await f.locator(".lean-paper svg[role=img]").count(),4);
   assert.equal(await f.locator(".qp-table .diagonal").count(),1);
   assert.equal(await f.locator(".qp-rule").count(),1);
+  assert.equal(await f.locator(".qp-box").count(), 1);
+  assert.equal(await f.locator(".qp-box .qp-line").count(), 3);
   assert.equal(await f.getByText(/추출 평가|지난 평가/).count(), 0);
   assert.equal(await p.evaluate(() => window.calls), 3);
   await btn("다시 변환").click();

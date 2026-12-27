@@ -1,16 +1,28 @@
 import { handle } from "../supabase/functions/lean-archive/handler.ts";
 
-const models = {
-  scan: "gpt-6.2-sol",
-  grade: "gpt-6.2-sol",
-  exam: "gpt-6-luna",
-};
-type Task = keyof typeof models;
 const outputs = {
   scan: { prompt: "1+1", topic: "덧셈", answer: "2", stars: 1 },
   grade: { result: "wrong", feedback: "다시 계산하세요." },
   exam: { order: [1] },
 };
+
+type Task = keyof typeof outputs;
+type AgentSession = {
+  agent_id: string;
+  agent: {
+    instructions: string;
+    text: {
+      format: {
+        type: string;
+        schema: { required: string[]; properties: Record<string, unknown> };
+      };
+    };
+  };
+  spend_control: { limit: number };
+  environment: { type: string; environment_template_id: string };
+  input: { content: { type: string; image_url?: string }[] }[];
+};
+const image = "data:image/jpeg;base64,/9j/";
 
 function equal(actual: unknown, expected: unknown) {
   if (JSON.stringify(actual) !== JSON.stringify(expected)) {
@@ -21,21 +33,20 @@ function equal(actual: unknown, expected: unknown) {
 async function invoke(
   task: Task,
   access = "admin",
-  scanResult: typeof outputs.scan & { has_visual?: boolean } = outputs.scan,
-  agent?: "ok" | "failure",
+  scanResult: typeof outputs.scan = outputs.scan,
+  agent: "ok" | "failure" | "missing-key" = "ok",
+  images: string[] = task === "scan" ? [image] : [],
 ) {
   const originalFetch = globalThis.fetch;
   const originalGet = Deno.env.get;
   const env: Record<string, string> = {
     SUPABASE_URL: "https://db.invalid",
     SUPABASE_ANON_KEY: "test-anon",
-    OPENAI_API_KEY: "test-key",
     LEAN_MODEL: "legacy-override",
   };
-  if (agent) env.OPENAI_AGENT_API_KEY = "agent-test-key";
+  if (agent !== "missing-key") env.OPENAI_AGENT_API_KEY = "agent-test-key";
   const calls: string[] = [];
-  const agentRequests: Record<string, unknown>[] = [];
-  const requests: Record<string, unknown>[] = [];
+  const sessions: AgentSession[] = [];
   try {
     Deno.env.get = ((name: string) => env[name]) as typeof originalGet;
     globalThis.fetch = async (input, init) => {
@@ -58,7 +69,6 @@ async function invoke(
         url.origin === "https://api.openai.com" &&
         url.pathname.startsWith("/v1/agents")
       ) {
-        if (!agent) throw Error("Unexpected agent request");
         equal(req.headers.get("authorization"), "Bearer agent-test-key");
         equal(req.headers.get("openai-beta"), "agents=v1");
         switch (url.pathname) {
@@ -71,7 +81,8 @@ async function invoke(
               data: [{ id: "env_test", name: "Lean Environment" }],
             });
           case "/v1/agents/sessions":
-            agentRequests.push(await req.json());
+            equal(req.method, "POST");
+            sessions.push(await req.json());
             return agent === "failure"
               ? new Response(null, { status: 403 })
               : Response.json({ id: "sess_test", status: "running" });
@@ -93,35 +104,15 @@ async function invoke(
                 turn_id: "turn_test",
                 content: [{
                   type: "output_text",
-                  text: JSON.stringify({
-                    ...outputs.scan,
-                    prompt: '문항\n@figure {"kind":"cards","values":["1","2"]}',
-                  }),
+                  text: JSON.stringify(
+                    task === "scan" ? scanResult : outputs[task],
+                  ),
                 }],
               }],
             });
         }
       }
-      if (req.url !== "https://api.openai.com/v1/responses") {
-        throw Error("Unexpected request");
-      }
-      equal(req.headers.get("authorization"), "Bearer test-key");
-      requests.push(await req.json());
-      return Response.json({
-        status: "completed",
-        usage: {
-          input_tokens: 120,
-          output_tokens: 35,
-          input_tokens_details: { cached_tokens: 10 },
-          output_tokens_details: { reasoning_tokens: 15 },
-        },
-        output: [{
-          type: "message",
-          content: [{
-            text: JSON.stringify(task === "scan" ? scanResult : outputs[task]),
-          }],
-        }],
-      });
+      throw Error("Unexpected request: " + url.pathname);
     };
     const res = await handle(
       new Request("https://function.invalid", {
@@ -131,16 +122,16 @@ async function invoke(
           task,
           model: "client-override",
           data: { model: "nested-override", prompt: "1+1", count: 1 },
-          images: task === "scan" ? ["data:image/jpeg;base64,/9j/"] : [],
+          images,
         }),
       }),
     );
+    equal(calls.includes("/v1/responses"), false);
     return {
       status: res.status,
       body: await res.json(),
       calls,
-      requests,
-      agentRequests,
+      sessions,
     };
   } finally {
     globalThis.fetch = originalFetch;
@@ -148,18 +139,75 @@ async function invoke(
   }
 }
 
-for (const task of Object.keys(models) as Task[]) {
+for (const task of Object.keys(outputs) as Task[]) {
   Deno.test(
-    task + " uses its fixed model despite client and legacy overrides",
+    task + " uses one bounded session with the saved Lean Agent model",
     async () => {
-      const { status, body, requests } = await invoke(task);
+      const { status, body, calls, sessions } = await invoke(task);
       equal(status, 200);
-      equal(requests.map((req) => req.model), [models[task]]);
-      equal(requests[0].store, false);
       equal(body, outputs[task]);
+      equal(sessions.length, 1);
+      equal(calls.filter((path) => path.startsWith("/v1/agents/sessions")), [
+        "/v1/agents/sessions",
+        "/v1/agents/sessions/sess_test/turns",
+        "/v1/agents/sessions/sess_test/items",
+      ]);
+      const session = sessions[0];
+      equal(session.agent_id, "agent_test");
+      equal(Object.hasOwn(session, "model"), false);
+      equal(Object.hasOwn(session.agent, "model"), false);
+      equal(session.spend_control, { limit: 500 });
+      equal(session.environment, {
+        type: "openai_hosted",
+        environment_template_id: "env_test",
+      });
+      const { instructions, text } = session.agent;
+      equal(
+        instructions.includes(
+          {
+            scan: "조건마다 @box를 붙이지 않는다",
+            grade: "검산",
+            exam: "오답양식",
+          }[task],
+        ),
+        true,
+      );
+      equal(instructions.includes("has_visual"), false);
+      equal(text.format.type, "json_schema");
+      const { required, properties } = text.format.schema;
+      equal(Object.hasOwn(properties, "has_visual"), false);
+      equal(Object.hasOwn(properties, "visual_review"), false);
+      for (const field of Object.keys(outputs[task])) {
+        equal(required.includes(field), true);
+      }
+    },
+  );
+  Deno.test(
+    task + " fails closed on agent errors without retry or fallback",
+    async () => {
+      const { status, sessions, body } = await invoke(
+        task,
+        "admin",
+        outputs.scan,
+        "failure",
+      );
+      equal(status, 502);
+      equal(sessions.length, 1);
+      equal(typeof body.error, "string");
     },
   );
 }
+
+Deno.test("without the agent key no provider request is sent", async () => {
+  const { status, calls } = await invoke(
+    "scan",
+    "admin",
+    outputs.scan,
+    "missing-key",
+  );
+  equal(status, 503);
+  equal(calls.filter((path) => path.startsWith("/v1/")), []);
+});
 
 const auth = "/auth/v1/user";
 const role = "/rest/v1/lean_sync_workspace";
@@ -178,30 +226,31 @@ for (
 }
 
 Deno.test("extraction uses the base rules without reading rating history", async () => {
-  const { calls, requests } = await invoke("scan");
+  const { calls, sessions } = await invoke("scan");
   equal(calls.includes("/rest/v1/lean_scan_counts"), false);
-  equal(requests.length, 1);
-  equal(String(requests[0].instructions).includes("낯선 양식"), true);
+  equal(sessions.length, 1);
+  equal(String(sessions[0].agent.instructions).includes("낯선 양식"), true);
 });
 
-Deno.test("one Sol request transcribes, computes and checks the answer separately", async () => {
+Deno.test("one agent session transcribes, computes and checks the answer separately", async () => {
   const scan = {
     prompt: "$1+2$의 값은?\n① 2\n② 3",
     topic: "덧셈",
     answer: "② 3",
     stars: 1,
   };
-  const { body, requests } = await invoke("scan", "admin", scan);
-  equal(requests.length, 1);
+  const { body, sessions } = await invoke("scan", "admin", scan);
+  equal(sessions.length, 1);
   equal(body, { ...scan, prompt: "$1+2$의 값은?", answer: "3" });
-  const instructions = String(requests[0].instructions);
+  const instructions = String(sessions[0].agent.instructions);
   for (const pattern of ["직접 풀고", "최종 답선지", "빈 문자열", "손글씨"]) {
     equal(instructions.includes(pattern), true);
   }
   equal(instructions.includes("인쇄된 정답만"), false);
 });
 Deno.test("scan keeps statements, tables and conditions before the answer list", async () => {
-  const prompt = "옳은 것을 모두 구하시오.\n@box ㄱ. 조건 1 ㄴ. 조건 2\n| x | y |\n|---|---|\n| 1 | 2 |";
+  const prompt =
+    "옳은 것을 모두 구하시오.\n(가) 첫 조건\n(나) 둘째 조건\n@box ㄱ. 조건 1 ㄴ. 조건 2\n| x | y |\n|---|---|\n| 1 | 2 |";
   const { body } = await invoke("scan", "admin", {
     ...outputs.scan,
     prompt: prompt + "\n① ㄱ ② ㄴ ③ ㄱ, ㄴ",
@@ -212,38 +261,39 @@ Deno.test("scan keeps statements, tables and conditions before the answer list",
 });
 
 Deno.test("numbered conditions before the question are preserved", async () => {
-  const prompt = "두 조건을 만족하는 값을 구하시오.\n① 양수이다.\n② 짝수이다.\n가장 작은 값은?";
+  const prompt =
+    "두 조건을 만족하는 값을 구하시오.\n① 양수이다.\n② 짝수이다.\n가장 작은 값은?";
   const { body } = await invoke("scan", "admin", {
     ...outputs.scan,
     prompt: prompt + " ① 1 ② 2 ③ 3 ④ 4 ⑤ 5",
   });
   equal(body.prompt, prompt);
-  const withoutOptions = await invoke("scan", "admin", { ...outputs.scan, prompt });
+  const withoutOptions = await invoke("scan", "admin", {
+    ...outputs.scan,
+    prompt,
+  });
   equal(withoutOptions.body.prompt, prompt);
 });
 
 Deno.test("incomplete scans and oversized answers preserve the question without a guessed answer", async () => {
   for (const prompt of ["", "$x$ + [확인]", "[그림 확인] 길이는?", "1+1"]) {
-    const { body, requests } = await invoke("scan", "admin", {
+    const { body, sessions } = await invoke("scan", "admin", {
       prompt,
       topic: "단원",
       answer: prompt === "1+1" ? "9".repeat(1501) : "3",
       stars: 9,
     });
     equal(body, { prompt, topic: "단원", answer: "", stars: null });
-    equal(requests.length, 1);
+    equal(sessions.length, 1);
   }
 });
 
 Deno.test("scan returns the fixed rating in the same call", async () => {
   const candidate = { ...outputs.scan, stars: 5 };
-  const { body, requests } = await invoke("scan", "admin", candidate);
+  const { body, sessions } = await invoke("scan", "admin", candidate);
   equal(body, candidate);
-  equal(requests.length, 1);
-  equal(String(requests[0].instructions).includes("두 가지 이상"), true);
-  const { requests: exam } = await invoke("exam");
-  equal(exam[0].model, "gpt-6-luna");
-  equal(String(exam[0].instructions).includes("오답양식"), true);
+  equal(sessions.length, 1);
+  equal(String(sessions[0].agent.instructions).includes("두 가지 이상"), true);
 });
 
 Deno.test("scan separates printed source labels from the question in the same request", async () => {
@@ -253,15 +303,17 @@ Deno.test("scan separates printed source labels from the question in the same re
     book_step: "2",
     problem_number: "06",
   };
-  const { body, requests } = await invoke("scan", "admin", scan);
-  equal(requests.length, 1);
-  const format =
-    (requests[0].text as { format: { schema: { required: string[] } } }).format;
+  const { body, sessions } = await invoke("scan", "admin", scan);
+  equal(sessions.length, 1);
+  const format = sessions[0].agent.text.format;
   for (const key of ["book_theme", "book_step", "problem_number"]) {
     equal(format.schema.required.includes(key), true);
   }
   equal(body, scan);
-  equal(String(requests[0].instructions).includes("problem_number"), true);
+  equal(
+    String(sessions[0].agent.instructions).includes("problem_number"),
+    true,
+  );
 });
 Deno.test("blank and invalid source labels do not affect the extraction", async () => {
   const scan = {
@@ -274,42 +326,36 @@ Deno.test("blank and invalid source labels do not affect the extraction", async 
   equal(body, outputs.scan);
 });
 
-Deno.test("text and math only stay on Responses even when the agent key is configured", async () => {
-  const result = await invoke("scan", "admin", {
+Deno.test("the same scan session handles diagrams and passes the original image as input_image", async () => {
+  const scan = {
     ...outputs.scan,
-    has_visual: false,
-  }, "ok");
-  equal(result.body, outputs.scan);
-  equal(result.requests.length, 1);
-  equal(result.calls.some((p) => p.startsWith("/v1/agents")), false);
-});
-Deno.test("visual scan sends one bounded agent session with the image and reads its final output", async () => {
-  const result = await invoke("scan", "admin", {
-    ...outputs.scan,
-    has_visual: true,
-  }, "ok");
-  equal(result.status, 200);
-  equal(result.body.visual_review, "completed");
-  equal(result.body.prompt.includes("@figure"), true);
-  equal(result.agentRequests.length, 1);
-  const session = result.agentRequests[0];
-  equal(session.agent_id, "agent_test");
-  equal(session.spend_control, { limit: 500 });
-  equal(session.environment, {
-    type: "openai_hosted",
-    environment_template_id: "env_test",
-  });
+    prompt: '문항\n@figure {"kind":"cards","values":["1","2"]}',
+  };
+  const { sessions, body } = await invoke("scan", "admin", scan);
+  equal(sessions.length, 1);
+  equal(body, scan);
   equal(
-    JSON.stringify(session.input).includes("data:image/jpeg;base64,/9j/"),
-    true,
+    sessions[0].input[0].content.filter((p) => p.type === "input_image").map(
+      (p) => p.image_url,
+    ),
+    [image],
   );
 });
-Deno.test("agent failure preserves the Responses draft and never launches another session", async () => {
-  const result = await invoke("scan", "admin", {
-    ...outputs.scan,
-    has_visual: true,
-  }, "failure");
-  equal(result.status, 200);
-  equal(result.body, { ...outputs.scan, visual_review: "fallback" });
-  equal(result.agentRequests.length, 1);
+
+Deno.test("grading passes the question and handwritten answer in order", async () => {
+  const photos = [image, "data:image/jpeg;base64,/9j/AA=="];
+  const { sessions, body } = await invoke(
+    "grade",
+    "admin",
+    outputs.scan,
+    "ok",
+    photos,
+  );
+  equal(body, outputs.grade);
+  equal(
+    sessions[0].input[0].content.filter((p) => p.type === "input_image").map(
+      (p) => p.image_url,
+    ),
+    photos,
+  );
 });
