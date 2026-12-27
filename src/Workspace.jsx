@@ -512,7 +512,7 @@ export default function Workspace({ client, owner, logoSlot, isAdmin, sampleTask
                     }}
                   >
                     <span className={`date ${day === today ? "is-today" : ""}`}>
-                      <CalendarNumber value={Number(day.slice(-2))} />
+                      <CalendarNumber value={Number(day.slice(-2))} dateKey={day} />
                     </span>
                     <span className="entries">
                       {list.slice(0, 3).map((item) => (

@@ -3,14 +3,15 @@ import { useReducedMotion } from "motion/react";
 import RotatingText from "./components/RotatingText";
 
 // React Bits RotatingText (David Haz): public/react-bits-license.txt.
-// A single controlled value changes only when this calendar cell changes.
-export default function CalendarNumber({ value, digits = 2 }) {
+// February and March can share the same day numbers in the same grid slots.
+export default function CalendarNumber({ value, digits = 2, dateKey }) {
   const reduced = useReducedMotion();
   return (
     <span className="calendar-number" style={{ width: digits + "ch" }}>
       {reduced ? value : (
         <RotatingText
           texts={[String(value)]}
+          transitionKey={dateKey}
           auto={false}
           splitBy="words"
           animatePresenceMode="sync"

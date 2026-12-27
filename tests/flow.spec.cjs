@@ -258,3 +258,23 @@ test("daily gate: fixed on reload, Korean composition, explicit start, persisted
   ).toBeVisible();
   await expect(page.locator(".day.selected .is-today")).toHaveCount(1);
 });
+
+test("calendar transitions matching day numbers across February and March", async ({ page }) => {
+  await page.route("**/src/SyncPanel.jsx*", route => route.fulfill({
+    contentType: "text/javascript",
+    body: "export default function SyncPanel({ children }) { return children(false); }",
+  }));
+  await page.clock.install({ time: new Date(2027, 1, 12, 12) });
+  await page.goto("http://127.0.0.1:5173");
+  await page.getByRole("navigation").getByRole("button", { name: "캘린더" }).click();
+  const cell = page.locator(".grid .day").nth(1);
+  const number = cell.locator(".text-rotate-element");
+  await expect(number).toHaveText("1");
+  for (const [direction, month] of [["다음", "03"], ["이전", "02"]]) {
+    const oldNumber = await number.elementHandle();
+    await page.getByRole("button", { name: direction + " 달" }).click();
+    await expect(cell).toHaveAttribute("aria-label", "2027-" + month + "-01 상세");
+    await expect.poll(() => oldNumber.evaluate(node => node.isConnected)).toBe(false);
+    await expect(number).toHaveText("1");
+  }
+});

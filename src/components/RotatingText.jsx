@@ -97,6 +97,7 @@ const readableText = color => {
 const RotatingText = forwardRef((props, ref) => {
   const {
     texts,
+    transitionKey,
     transition,
     initial,
     animate,
@@ -277,7 +278,7 @@ const RotatingText = forwardRef((props, ref) => {
   const presence = (
     <AnimatePresence mode={animatePresenceMode} initial={animatePresenceInitial}>
       <motion.span
-        key={texts[activeIndex]}
+        key={transitionKey ?? texts[activeIndex]}
         className={cn(splitBy === 'lines' ? 'text-rotate-lines' : 'text-rotate')}
         layout={auto && !highlight}
         aria-hidden="true"
