@@ -463,3 +463,32 @@ button.main,
     background: white;
   }
 }
+
+.review-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.review-heading h2 { margin: 0; }
+.review-heading .review-save {
+  background: #edf3ff;
+  color: #2052b5;
+  border: none;
+  border-radius: 24px;
+  font-weight: 600;
+  min-height: 44px;
+  padding: 0 21px;
+  transition: background .18s, transform .18s;
+}
+.review-heading .review-save:hover { background: #e1ecff; }
+.review-heading .review-save:active { transform: scale(.95); }
+.review-image {
+  width: min(900px, 94vw);
+  border: none;
+  border-radius: 22px;
+  color: #172033;
+  padding: 20px;
+}
+.review-image::backdrop { background: #14203c55; }
+.review-image img { width: 100%; max-height: none; -webkit-touch-callout: default; }

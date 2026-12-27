@@ -1,3 +1,4 @@
+import ReviewImageButton from "./ReviewImageButton";
 import ReviewButton from "./ReviewButton";
 import reviewStyles from "./review-button.css?raw";
 import glassUrl from "./lean-glass.webp";
@@ -429,7 +430,7 @@ function Panel({ client, owner, root, reviewRequest, onReviewCount, onReviewTopi
   }
   async function start(q) {
     const [item] = await withPhotos([q]);
-    C(item);
+    C({ ...item, reviewNumber: done + 1 });
     V("");
     W(null);
     clearGrade();
@@ -700,7 +701,7 @@ function Panel({ client, owner, root, reviewRequest, onReviewCount, onReviewTopi
                             if (localImages) await writeImage(owner,q);
                             else {
                               const {downloadArchiveImage} = await import("./exportArchiveImage.jsx");
-                              await downloadArchiveImage(q);
+                              await downloadArchiveImage(q, i + 1);
                             }
                             N("PNG를 저장했어요.");
                           })}>PNG 저장</button>
@@ -724,12 +725,18 @@ function Panel({ client, owner, root, reviewRequest, onReviewCount, onReviewTopi
             )}
             {tab === 3 && (
               <section className="card">
-                <h2>오늘의 복습</h2>
+                <div className="review-heading">
+                  <h2>오늘의 복습</h2>
+                  {current && (
+                    <ReviewImageButton key={current.id} prompt={current.prompt}
+                      number={current.reviewNumber} notify={N} />
+                  )}
+                </div>
                 {!current ? (
                   review
                 ) : (
                   <article>
-                    <QuestionPaper prompt={current.prompt} />
+                    <QuestionPaper prompt={current.prompt} number={current.reviewNumber} />
                     <label>
                       내 풀이
                       <textarea

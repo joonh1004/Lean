@@ -5,7 +5,7 @@ import { toPng } from "html-to-image";
 import mathCss from "katex/dist/katex.min.css?inline";
 import QuestionPaper, { paperCss } from "./QuestionPaper";
 
-async function renderPng(prompt) {
+async function renderPng(prompt, number = 1) {
   const doc = window.top.document;
   const host = doc.createElement("div");
   host.setAttribute("aria-hidden", "true");
@@ -13,7 +13,7 @@ async function renderPng(prompt) {
   const style = doc.createElement("style");
   style.textContent = mathCss + paperCss + `
     .archive-png .lean-paper{box-sizing:border-box;font-size:24px;padding:44px 52px}
-    .archive-png .qp-display{overflow:visible}
+    .archive-png .qp-display,.archive-png .qp-table-scroll{overflow:visible}
   `;
   const sheet = doc.createElement("div");
   sheet.className = "archive-png";
@@ -21,11 +21,11 @@ async function renderPng(prompt) {
   doc.body.append(host);
   const root = createRoot(sheet);
   try {
-    flushSync(() => root.render(<QuestionPaper prompt={prompt} />));
+    flushSync(() => root.render(<QuestionPaper prompt={prompt} number={number} />));
     // Trigger layout before waiting so KaTeX fonts are included in the load.
     sheet.getBoundingClientRect();
     await doc.fonts.ready;
-    const formulas = sheet.querySelectorAll(".katex-display > .katex");
+    const formulas = sheet.querySelectorAll(".katex-display > .katex, .qp-table");
     const longest = Array.from(formulas).reduce((w, node) => Math.max(w, node.scrollWidth), 0);
     host.style.width = Math.max(960, longest + 104) + "px";
     const width = sheet.scrollWidth;
@@ -57,8 +57,15 @@ export async function saveArchiveImage(owner, question) {
   }
 }
 
-export async function downloadArchiveImage(question) {
-  const png = await renderPng(question.prompt);
+export async function reviewImageFile(prompt, number) {
+  const png = await renderPng(prompt, number);
+  if (!png.startsWith("data:image/png;base64,")) throw Error("문항 이미지를 만들지 못했습니다.");
+  const blob = await (await fetch(png)).blob();
+  return new File([blob], `Lean-${number}.png`, { type: "image/png" });
+}
+
+export async function downloadArchiveImage(question, number = 1) {
+  const png = await renderPng(question.prompt, number);
   if (!png.startsWith("data:image/png;base64,")) throw Error("문항 이미지를 만들지 못했습니다.");
   const link = document.createElement("a");
   link.href = png;

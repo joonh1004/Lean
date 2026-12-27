@@ -94,7 +94,7 @@ export default function QuestionRegistration({input, blocked, draft, change, ori
         {hasQuestion && questionSource(draft) && <small className="book-source">{questionSource(draft)}</small>}
         {showEditor ? <textarea aria-label="문제" maxLength={6000} value={prompt}
           onChange={e=>change({...draft,prompt:e.target.value})}/> :
-          hasQuestion ? <QuestionPaper prompt={prompt}/> : <div className="empty-sheet" aria-hidden="true">01.</div>}
+          hasQuestion ? <QuestionPaper prompt={prompt}/> : <div className="empty-sheet" aria-hidden="true">1.</div>}
       </div>
     </div>
     <div className="check-meta">

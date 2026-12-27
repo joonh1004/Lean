@@ -161,7 +161,7 @@ export default function QuestionPaper({ prompt, number = 1 }) {
     else groups.push({ condition, lines: [line] });
   }
   return <div className="lean-paper">
-    <strong className="qp-no">{String(number).padStart(2, "0")}.</strong>
+    <strong className="qp-no">{number}.</strong>
     {groups.map(({ condition, lines }, i) => (
       <div className={condition ? "qp-box" : undefined} key={i}>
         {lines.map(renderLine)}
