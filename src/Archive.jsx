@@ -2,10 +2,10 @@ import glassUrl from "./lean-glass.webp";
 import archiveStyles from "./archiveDashboard.css?raw";
 import { pastePhotos } from "./clipboardPhotos";
 import { reviewSchedule } from "./reviewSchedule";
-import { questionSource, questionTitle } from "./questionTitle";
+import { questionSource, questionTitle, textbookFolder } from "./questionTitle";
 import QuestionStars, { starsCss } from "./QuestionStars";
 import { planWrongExam, examCandidates, composeWrongExam } from "./wrongExam";
-import ArchiveFolders, { folderCss } from "./ArchiveFolders";
+import ArchiveFolders, { folderCss, entireLibrary } from "./ArchiveFolders";
 import Registration from "./Registration";
 import { queueCss } from "./ScanQueueBar";
 import React, { useState, useEffect, useRef } from "react";
@@ -249,7 +249,6 @@ export default function Archive({ client, owner, reviewRequest, onReviewCount, o
     </>
   );
 }
-const entireLibrary = {subject:null,topic:null,id:null};
 const localImages = location.hostname === "127.0.0.1" && location.protocol === "http:";
 async function writeImage(owner,q) {
   const {saveArchiveImage} = await import("./exportArchiveImage.jsx");
@@ -385,9 +384,10 @@ function Panel({ client, owner, root, reviewRequest, onReviewCount, onReviewTopi
   });
   const visible = all.filter(q =>
     (folder.subject === null || q.subject === folder.subject) &&
+    (folder.textbook === null || textbookFolder(q) === folder.textbook) &&
     (folder.topic === null || q.topic === folder.topic) &&
     (folder.id === null || q.id === folder.id) &&
-    [q.topic,q.prompt,q.purpose,q.subject,questionTitle(q),questionSource(q)].join(" ").toLowerCase().includes(term.trim().toLowerCase())
+    [q.topic,q.prompt,q.purpose,q.subject,textbookFolder(q),questionTitle(q),questionSource(q)].join(" ").toLowerCase().includes(term.trim().toLowerCase())
   );
   const now = Date.now(),
     today = new Date().setHours(0, 0, 0, 0);
@@ -449,7 +449,7 @@ function Panel({ client, owner, root, reviewRequest, onReviewCount, onReviewTopi
     return {saved};
   }
   function finish(item) {
-    selectFolder({subject:item.subject,topic:item.topic,id:null});
+    selectFolder({subject:item.subject,textbook:textbookFolder(item),topic:item.topic,id:null});
     S("");
     go(2);
   }
@@ -678,7 +678,7 @@ function Panel({ client, owner, root, reviewRequest, onReviewCount, onReviewTopi
                   root.ownerDocument.defaultView.scrollTo(0,0);
                 }}/>
                 <div>
-                <h2>{[folder.subject,folder.topic].filter(Boolean).join(" / ") || "보관함"} · {visible.length}</h2>
+                <h2>{[folder.subject,folder.textbook,folder.topic].filter(Boolean).join(" / ") || "보관함"} · {visible.length}</h2>
                 <input aria-label="검색" placeholder="교재명, 과목, 단원, 문제 검색"
                   value={term} onChange={e=>S(e.target.value)}/>
                 {!visible.length && <p>{term.trim() ? "검색 결과 없음" : "문항 없음"}</p>}

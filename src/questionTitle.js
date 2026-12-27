@@ -1,5 +1,9 @@
 const clean = (value) => String(value ?? "").replace(/\s+/g, " ").trim();
 
+export function textbookFolder(question) {
+  return clean(question.textbook).normalize("NFC").replace(/\s*-\s*/g, " -") || "교재 미지정";
+}
+
 function sourceParts(q) {
   const theme = clean(q?.book_theme).replace(/^(?:(?:theme|테마)[\s:：]*)+/i, "");
   const step = clean(q?.book_step).replace(/^(?:(?:step|스텝)[\s:：]*)+/i, "");

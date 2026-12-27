@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { questionTitle, questionSource } from "../src/questionTitle.js";
+import { questionTitle, questionSource, textbookFolder } from "../src/questionTitle.js";
 
 test("keeps the textbook title separate from source metadata", () => {
   const q = { textbook: " 시발점 ", book_theme: "1~6", book_step: 2, problem_number: 6, prompt: "본문" };
@@ -35,4 +35,12 @@ test("empty values leave neither separators nor placeholder source text", () => 
   assert.equal(questionTitle({ textbook: " ", prompt: "\n" }), "문항");
   assert.equal(questionTitle(null), "문항");
   assert.equal(questionSource({ prompt: "본문" }), "");
+});
+
+test("folder names reconcile spacing without losing book volume numbers", () => {
+  for (const textbook of ["시발점-공통수학1", "시발점 - 공통수학1", " 시발점 -공통수학1 "]) {
+    assert.equal(textbookFolder({ textbook }), "시발점 -공통수학1");
+  }
+  assert.equal(textbookFolder({ textbook: null }), "교재 미지정");
+  assert.equal(textbookFolder({ textbook: "시발점-공통수학2" }), "시발점 -공통수학2");
 });

@@ -1,4 +1,4 @@
-import { questionTitle } from "./questionTitle";
+import { questionTitle, textbookFolder } from "./questionTitle";
 import React, { useEffect, useMemo, useState } from "react";
 
 export const folderCss = `
@@ -30,18 +30,22 @@ function FolderIcon({ open }) {
   );
 }
 
-const all = { subject: null, topic: null, id: null };
+export const entireLibrary = { subject: null, textbook: null, topic: null, id: null };
 
-export default function ArchiveFolders({ questions, selection = all, onSelect }) {
-  const { subject, topic, id } = selection;
+export default function ArchiveFolders({ questions, selection = entireLibrary, onSelect }) {
+  const { subject, textbook, topic, id } = selection;
   const groups = useMemo(() => {
     const tree = new Map();
     for (const q of questions) {
-      if (!tree.has(q.subject)) tree.set(q.subject, { count: 0, topics: new Map() });
+      if (!tree.has(q.subject)) tree.set(q.subject, { count: 0, books: new Map() });
       const group = tree.get(q.subject);
       group.count++;
-      if (!group.topics.has(q.topic)) group.topics.set(q.topic, []);
-      group.topics.get(q.topic).push(q);
+      const name = textbookFolder(q);
+      if (!group.books.has(name)) group.books.set(name, { count: 0, topics: new Map() });
+      const book = group.books.get(name);
+      book.count++;
+      if (!book.topics.has(q.topic)) book.topics.set(q.topic, []);
+      book.topics.get(q.topic).push(q);
     }
     return tree;
   }, [questions]);
@@ -50,15 +54,16 @@ export default function ArchiveFolders({ questions, selection = all, onSelect })
     if (subject === null) return;
     setExpanded((prev) => {
       const next = new Set(prev).add(JSON.stringify([subject]));
-      if (topic !== null) next.add(JSON.stringify([subject, topic]));
+      if (textbook !== null) next.add(JSON.stringify([subject, textbook]));
+      if (topic !== null) next.add(JSON.stringify([subject, textbook, topic]));
       return next;
     });
-  }, [subject, topic, id]);
+  }, [subject, textbook, topic, id]);
 
   function branch(path, count, children) {
     const key = JSON.stringify(path);
     const name = path[path.length - 1];
-    const [s, t = null] = path;
+    const [s, book = null, t = null] = path;
     const open = expanded.has(key);
     function expand(value) {
       setExpanded((prev) => {
@@ -77,8 +82,8 @@ export default function ArchiveFolders({ questions, selection = all, onSelect })
               <path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.6" />
             </svg>
           </button>
-          <button type="button" title={name} aria-current={s === subject && t === topic && id === null}
-            onClick={() => { expand(true); onSelect({ subject: s, topic: t, id: null }); }}>
+          <button type="button" title={name} aria-current={s === subject && book === textbook && t === topic && id === null}
+            onClick={() => { expand(true); onSelect({ subject: s, textbook: book, topic: t, id: null }); }}>
             <FolderIcon open={open} /><span>{name}</span><small>{count}</small>
           </button>
         </div>
@@ -90,21 +95,24 @@ export default function ArchiveFolders({ questions, selection = all, onSelect })
   return (
     <div className="archive-folders" role="group" aria-label="문항 폴더">
       <div className="af-row af-root">
-        <button type="button" aria-current={subject === null} onClick={() => onSelect(all)}>
+        <button type="button" aria-current={subject === null} onClick={() => onSelect(entireLibrary)}>
           <FolderIcon open /><span>전체 문항</span><small>{questions.length}</small>
         </button>
       </div>
       {[...groups].map(([s, group]) => branch([s], group.count, () =>
-        [...group.topics].map(([t, items]) => branch([s, t], items.length, () =>
-          items.map((q, index) => (
-            <div className="af-row af-leaf" key={q.id}>
-              <button type="button" aria-current={q.id === id} title={questionTitle(q)}
-                onClick={() => onSelect({ subject: s, topic: t, id: q.id })}>
-                <small>{index + 1}.</small><span>{questionTitle(q)}</span>
-              </button>
-            </div>
+        [...group.books].sort(([a], [b]) => a.localeCompare(b, "ko", { numeric: true }))
+          .map(([name, book]) => branch([s, name], book.count, () =>
+            [...book.topics].map(([t, items]) => branch([s, name, t], items.length, () =>
+              items.map((q, index) => (
+                <div className="af-row af-leaf" key={q.id}>
+                  <button type="button" aria-current={q.id === id} title={questionTitle(q)}
+                    onClick={() => onSelect({ subject: s, textbook: name, topic: t, id: q.id })}>
+                    <small>{index + 1}.</small><span>{questionTitle(q)}</span>
+                  </button>
+                </div>
+              ))
+            ))
           ))
-        ))
       ))}
     </div>
   );

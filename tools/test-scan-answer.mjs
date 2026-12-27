@@ -73,7 +73,7 @@ try {
   ].join("\n");
   js = `import React from 'react';import {createRoot} from 'react-dom/client';import Archive from './src/Archive.jsx';
 window.saved=[];window.calls=Number(sessionStorage.getItem("calls")||0);window.active=0;window.high=0;const q={id:crypto.randomUUID(),created_at:'2026-01-01'};
-const client={functions:{invoke:async(name,opts)=>{const i=++window.calls;sessionStorage.setItem("calls",String(i));window.high=Math.max(window.high,++window.active);await new Promise(r=>setTimeout(r,190));window.active--;if(i===window.fail)return {error:{}};window.sent=opts.body;return {data:{prompt:${JSON.stringify(prompt)},topic:'단원 '+(i===4?1:i),book_theme:i===1?'1~6':'',book_step:i===1?'2':'',problem_number:i===3?'':String(i===4?6:i+5),answer:['② 3','8','','② 3'][i-1]}}}},from(name){if(name==="lean_scan_feedback")throw Error("Unexpected feedback access");return {select(){return this},eq(){return this},order(){return this},range(){return {data:name==="lean_questions"?[{id:"en",subject:"영어",topic:"문법",prompt:"Test",purpose:"",created_at:"2026-01-01"}]:[]}},in(){return {data:[q]}},insert(x){window.saved.push(x);Object.assign(q,x,{id:crypto.randomUUID()});return this},single(){return {data:q}}}}};
+const client={functions:{invoke:async(name,opts)=>{const i=++window.calls;sessionStorage.setItem("calls",String(i));window.high=Math.max(window.high,++window.active);await new Promise(r=>setTimeout(r,190));window.active--;if(i===window.fail)return {error:{}};window.sent=opts.body;return {data:{prompt:${JSON.stringify(prompt)},topic:'단원 '+(i===4?1:i),book_theme:i===1?'1~6':'',book_step:i===1?'2':'',problem_number:i===3?'':String(i===4?6:i+5),answer:['② 3','8','','② 3'][i-1]}}}},from(name){if(name==="lean_scan_feedback")throw Error("Unexpected feedback access");return {select(){return this},eq(){return this},order(){return this},range(){return {data:name==="lean_questions"?[{id:"other",subject:"수학",textbook:"다른 교재",topic:"단원 1",prompt:"Test",purpose:"",created_at:"2026-01-01"}]:[]}},in(){return {data:[q]}},insert(x){window.saved.push(x);Object.assign(q,x,{id:crypto.randomUUID()});return this},single(){return {data:q}}}}};
 createRoot(document.querySelector('section')).render(<Archive client={client} owner="8f43ed9e-e029-448a-b69f-dfeec4be51ae"/>);`;
 
   await p.goto(base + "check",{waitUntil:"domcontentloaded",timeout:20000});
@@ -203,8 +203,15 @@ createRoot(document.querySelector('section')).render(<Archive client={client} ow
   await f.locator(".af-root button").click();
   await f.getByLabel("검색",{exact:true}).fill("시발점");
   assert.equal(await f.locator("article").count(),3);
+  const folders = f.locator(".archive-folders");
+  await folders.getByText("다른 교재", { exact: true }).click();
+  assert.equal(await f.locator("article").count(), 1);
+  await folders.getByRole("button", { name: "다른 교재 접기" }).click();
+  await folders.locator('.af-row:not(.af-leaf) button[title="시발점"]').click();
+  assert.equal(await f.locator("article").count(), 3);
   await f.locator(".archive-folders").getByText("단원 1",{exact:true}).click();
   await f.locator('.af-leaf button[title="시발점"]').first().waitFor();
+  assert.equal(await f.locator("article").count(), 1);
   await (tablet ? btn("문제 등록").tap() : btn("문제 등록").click());
   assert.equal(await f.getByLabel("교재명",{exact:true}).inputValue(),"시발점");
   console.log("textbook and source labels PASS");
