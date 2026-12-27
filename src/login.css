@@ -1,27 +1,279 @@
 .lean-entry {
-  display:grid; place-items:center; min-height:100vh; min-height:100dvh;
-  padding:24px 16px; background:linear-gradient(130deg,#e0f5f2,#eff4fc 48%,#ebe5fa);
+  margin: 0;
+  color: #18191d;
+  background: #f2f3f5;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 28px;
+  font:
+    15px Pretendard,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Noto Sans KR",
+    sans-serif;
+  letter-spacing: -0.023em;
 }
-.lean-entry section {
-  width:min(406px,100%); min-width:0; padding:clamp(24px,6vw,40px); background:white;
-  border:1px solid #ffffffd9; border-radius:26px; box-shadow:0 20px 60px #34437517;
+.lean-entry > section {
+  display: grid;
+  grid-template-columns: minmax(0, 47fr) minmax(0, 53fr);
+  background: white;
+  width: min(100%, 1000px);
+  padding: 14px;
+  border-radius: 39px;
+  box-shadow: 0 14px 64px #25384c09;
 }
-.lean-word { display:flex; align-items:center; gap:11px; font-size:23px; font-weight:750; letter-spacing:-.8px; margin-bottom:30px }
-.lean-word span { display:grid; grid-auto-flow:column; place-content:center; width:40px; height:40px; border-radius:13px; background:#243247; color:white }
-.lean-word i { font-style:normal; color:#7de2ce }
-.lean-entry h1 {margin:0 0 22px; font-size:21px}
-.lean-entry label {display:flex; align-items:center; gap:8px; font-weight:600; margin:18px 0 8px; font-size:13px}
-.lean-entry input:not([type=checkbox]) {display:block;width:100%;height:47px;border:1px solid #d5dfea;border-radius:12px;background:#f8faff;padding:0 14px;font:inherit;font-size:16px;color:inherit}
-.lean-entry input[type=checkbox] {accent-color:#365789;width:16px;height:16px;margin:0}
-.lean-entry .lean-keep {font-weight:500;cursor:pointer;width:fit-content}
-.lean-pass {position:relative}
-.lean-entry .lean-pass input:not([type=checkbox]) {padding-right:68px}
-.lean-pass button {position:absolute;right:4px;top:4px;height:39px;padding:0 10px;font-size:12px;color:#425c82;background:transparent}
-.lean-entry button[type=submit],.lean-entry section>button {width:100%;background:#304e7b;color:white;font-weight:650;border-radius:12px;padding:14px;margin-top:18px}
-.lean-entry button:hover {filter:brightness(1.09)}
-.lean-entry [role=alert] {color:#a23030;margin-bottom:0}
-.lean-entry [role=status] {line-height:1.7;word-break:keep-all}
-.lean-entry .lean-switch {display:block;margin:16px auto 0;background:transparent;color:#365789;padding:6px 16px;font-weight:650}
-.lean-entry small {display:block;color:#536781;margin-top:8px;font-size:12px;line-height:1.6;word-break:keep-all}
-.workspace-name,.sidebar-bottom span {overflow-wrap:anywhere;min-width:0}
-.quote-meta .lean-account {background:transparent;padding:6px;color:#365789}
+.lean-entry .lean-word {
+  background:
+    linear-gradient(125deg, #fff 0%, #ffffff95 18%, transparent 45%),
+    url("./lean-glass.webp") center/cover;
+  border-radius: 28px;
+  padding: 30px;
+  min-height: 575px;
+}
+.lean-entry .lean-word span {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+  letter-spacing: -1.35px;
+  font-size: 27px;
+  font-weight: 720;
+}
+.lean-entry .lean-fields {
+  align-self: center;
+  width: min(100% - 84px, 362px);
+  margin: 0 auto;
+  padding: 44px 0 30px;
+}
+.lean-entry h1 {
+  font-size: 35px;
+  font-weight: 640;
+  letter-spacing: -0.052em;
+  margin: 0 0 34px;
+}
+.lean-entry label {
+  display: block;
+  font-weight: 580;
+  margin: 20px 0 9px;
+  font-size: 14px;
+}
+.lean-entry input,
+.lean-entry button {
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+.lean-entry input:not([type="checkbox"]) {
+  width: 100%;
+  height: 53px;
+  display: block;
+  background: #f4f5f8;
+  border: 1px solid transparent;
+  border-radius: 15px;
+  padding: 0 16px;
+  font-size: 16px;
+  transition: 0.15s;
+}
+.lean-entry input:not([type="checkbox"]):focus {
+  outline: none;
+  background: white;
+  border-color: #4e79df;
+  box-shadow: 0 0 0 3px #346fff13;
+}
+.lean-entry input::placeholder {
+  color: #757d89;
+  font-size: 14px;
+}
+.lean-entry button {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-weight: 570;
+  border-radius: 30px;
+  min-height: 44px;
+  transition:
+    transform 0.18s,
+    background 0.2s;
+  touch-action: manipulation;
+}
+.lean-entry button:focus-visible {
+  outline: 3px solid #678bdf;
+  outline-offset: 2px;
+}
+.lean-entry button:active {
+  transform: scale(0.95);
+}
+.lean-entry .lean-pass {
+  position: relative;
+}
+.lean-entry .lean-pass #lean-pass {
+  padding-right: 78px;
+}
+.lean-entry .lean-pass button {
+  position: absolute;
+  right: 6px;
+  top: 4px;
+  color: #495a73;
+  font-size: 14px;
+  padding: 0 12px;
+}
+.lean-entry .lean-keep {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 10px 0 17px;
+  color: #475263;
+  min-height: 44px;
+  width: fit-content;
+  font-weight: 460;
+  cursor: pointer;
+}
+.lean-entry .lean-keep input {
+  accent-color: #245cd3;
+  margin: 0;
+  width: 17px;
+  height: 17px;
+}
+.lean-entry button[type="submit"] {
+  width: 100%;
+  height: 54px;
+  padding: 0 11px 0 23px;
+  background: linear-gradient(
+    108deg,
+    #101e40,
+    #183574 40%,
+    #2252ca 76%,
+    #367aff
+  );
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: white;
+  font-weight: 600;
+  font-size: 16px;
+  box-shadow:
+    inset 0 1px 0 #ffffff45,
+    0 5px 13px #0d3eac21;
+}
+.lean-entry button[type="submit"] svg {
+  background: #ffffff26;
+  border-radius: 50%;
+  padding: 7px;
+  border: 1px solid #ffffff30;
+  width: 34px;
+  height: 34px;
+  transition: transform 0.2s;
+}
+.lean-entry .lean-switch {
+  display: block;
+  margin: 15px auto 0;
+  padding: 0 17px;
+  color: #40516e;
+  font-size: 14px;
+}
+@media (hover: hover) {
+  .lean-entry .lean-switch:hover {
+    background: #f4f5f8;
+  }
+  .lean-entry .lean-pass button:hover {
+    color: #1a57c9;
+  }
+  .lean-entry button[type="submit"]:hover svg {
+    transform: translateX(2px);
+  }
+}
+@media (max-width: 900px) {
+  .lean-entry > section {
+    grid-template-columns: 43fr 57fr;
+  }
+  .lean-entry .lean-fields {
+    width: calc(100% - 60px);
+  }
+  .lean-entry .lean-word {
+    padding: 20px;
+  }
+}
+@media (max-width: 680px) {
+  .lean-entry {
+    padding: 14px;
+  }
+  .lean-entry > section {
+    grid-template-columns: 1fr;
+    border-radius: 30px;
+    padding: 10px;
+    max-width: 450px;
+  }
+  .lean-entry .lean-word {
+    min-height: 118px;
+    background-position: 60% 37%;
+    border-radius: 21px;
+    padding: 17px;
+  }
+  .lean-entry .lean-word span {
+    font-size: 23px;
+  }
+  .lean-entry .lean-fields {
+    width: calc(100% - 30px);
+    padding: 28px 0 7px;
+  }
+  .lean-entry h1 {
+    font-size: 28px;
+    margin-bottom: 20px;
+  }
+  .lean-entry label {
+    margin-top: 15px;
+  }
+  .lean-entry .lean-switch {
+    margin-top: 9px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lean-entry * {
+    transition: none !important;
+  }
+}
+
+.lean-entry .lean-fields {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lean-entry .lean-fields > button {
+  width: 100%;
+  padding: 11px 18px;
+  background: #183574;
+  color: white;
+  margin-top: 18px;
+}
+.lean-entry button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.lean-entry [role="alert"] {
+  color: #a23030;
+  margin-bottom: 0;
+}
+.lean-entry [role="status"] {
+  line-height: 1.7;
+  word-break: keep-all;
+}
+.lean-entry small {
+  display: block;
+  color: #536781;
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  word-break: keep-all;
+}
+.workspace-name,
+.sidebar-bottom span {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.quote-meta .lean-account {
+  background: transparent;
+  padding: 6px;
+  color: #365789;
+}

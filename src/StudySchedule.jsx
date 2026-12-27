@@ -1,3 +1,4 @@
+import DateChevron from "./DateChevron";
 import React, { useState, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { dateKey } from "./calendar";
@@ -1052,10 +1053,10 @@ export default function StudySchedule({ onOpen }) {
               {week.slice(0, 4)}. {short(week)} – {short(shift(week, 6))}
             </strong>
             <button aria-label="이전 주" onClick={() => move(shift(week, -7))}>
-              ‹
+              <DateChevron previous />
             </button>
             <button aria-label="다음 주" onClick={() => move(shift(week, 7))}>
-              ›
+              <DateChevron />
             </button>
             <button onClick={() => move(null)}>이번 주</button>
           </div>

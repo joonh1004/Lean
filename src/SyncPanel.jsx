@@ -41,6 +41,7 @@ function saveFile(payload) {
 
 export default function SyncPanel({ problemSave, children }) {
   const profile = useRef(null);
+  const [logoSlot, setLogoSlot] = useState(null);
   const dialog = useRef(null), client = useRef(null), working = useRef(false);
   const [sessionUser, setUser] = useState(undefined), [busy, setBusy] = useState(false);
   const [comparison, setComparison] = useState(null), [message, setMessage] = useState(''), [error, setError] = useState('');
@@ -229,13 +230,14 @@ export default function SyncPanel({ problemSave, children }) {
       <button type="button" className="logout-close" aria-label="닫기" disabled={busy}
         onClick={() => profile.current.close()}>×</button>
       {error && <p role="alert">{error}</p>}
+      <div ref={setLogoSlot} />
       <button type="button" className="logout-action" disabled={busy} onClick={signOut}>로그아웃</button>
     </dialog>}
     {ready ? <AccountContext.Provider value={() => {
       if (problemSave.isPending() || working.current) return;
       setError("");
       profile.current?.showModal();
-    }}>{children(verified.admin, client.current, verified.id)}</AccountContext.Provider> :
+    }}>{children(verified.admin, client.current, verified.id, logoSlot)}</AccountContext.Provider> :
       issue ? <Login notice={auto}>
         <button onClick={open}>계정 관리 및 동기화</button>
       </Login> : null}

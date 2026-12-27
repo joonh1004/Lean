@@ -1,3 +1,4 @@
+import { WorkspaceLogo } from "./WorkspaceLogo";
 import React from "react";
 import { AccountButton } from "./Login.jsx";
 import { memberName } from "./workspaceStorage.js";
@@ -11,13 +12,13 @@ const destinations = [
   ["dashboard", "작업 대시보드", "M3 11h4v10H3ZM10 3h4v18h-4ZM17 8h4v13h-4Z"],
 ];
 
-export default function WorkspaceNav({ view, isAdmin, disabled, navigate, inert }) {
+export default function WorkspaceNav({ view, isAdmin, disabled, navigate, inert, logo }) {
   return (
     <aside className="workspace-header" inert={inert}>
-      <a className="brand" href="#" aria-label="Lean" onClick={(event) => {
-        event.preventDefault();
-        navigate("today");
-      }}>j<span>·</span></a>
+      <button className="brand" type="button" aria-label="홈" title="오늘" disabled={disabled}
+        onClick={() => navigate("today")}>
+        <WorkspaceLogo image={logo} />
+      </button>
       <nav aria-label="주 메뉴">
         {destinations.map(([id, label, outline, detail]) => {
           if (!isAdmin && !["today", "calendar", "study"].includes(id)) return null;

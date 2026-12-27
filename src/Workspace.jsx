@@ -1,3 +1,6 @@
+import { createPortal } from "react-dom";
+import { LogoSettings } from "./WorkspaceLogo";
+import DateChevron from "./DateChevron";
 import ReviewButton from "./ReviewButton";
 import "./review-button.css";
 import Archive from "./Archive.jsx";
@@ -50,7 +53,7 @@ function TodayFocus({ today, reviewCount, reviewTopic, openReview, openSchedule 
   );
 }
 
-export default function Workspace({ client, owner, isAdmin, sampleTasks, sampleEvents, problemSave }) {
+export default function Workspace({ client, owner, logoSlot, isAdmin, sampleTasks, sampleEvents, problemSave }) {
   const [reviewCount, setReviewCount] = useState(null);
   const [reviewTopic, setReviewTopic] = useState("");
   const [reviewRequest, setReviewRequest] = useState(0);
@@ -268,6 +271,7 @@ export default function Workspace({ client, owner, isAdmin, sampleTasks, sampleE
   function navigate(next) {
     if (problemSave.isPending()) return;
     if (next === "calendar") return calendar();
+    if (next === "today") window.scrollTo(0, 0);
     setDetail(false);
     setView(next);
   }
@@ -283,7 +287,10 @@ export default function Workspace({ client, owner, isAdmin, sampleTasks, sampleE
   const completed = todayTasks.filter(item => item.done).length;
   return (
     <div className="shell lean-workspace">
-      <WorkspaceNav view={view} isAdmin={isAdmin} navigate={navigate}
+      {logoSlot && data.store && createPortal(
+        <LogoSettings store={data.store} commit={commit} />, logoSlot
+      )}
+      <WorkspaceNav logo={data.store?.homeLogo} view={view} isAdmin={isAdmin} navigate={navigate}
         disabled={!!problemSave.pending} inert={surface ? "" : undefined} />
       <main inert={surface ? "" : undefined}>
         {data.error && (
@@ -370,10 +377,10 @@ export default function Workspace({ client, owner, isAdmin, sampleTasks, sampleE
                   {month.getFullYear()}년 {month.getMonth() + 1}월
                 </h2>
                 <button aria-label="이전 달" onClick={() => move(-1)}>
-                  ‹
+                  <DateChevron previous />
                 </button>
                 <button aria-label="다음 달" onClick={() => move(1)}>
-                  ›
+                  <DateChevron />
                 </button>
                 <button
                   className="today-btn"

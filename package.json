@@ -10,6 +10,7 @@
     "test": "node --test"
   },
   "dependencies": {
+    "@fontsource/nanum-myeongjo": "^6.0.0",
     "@supabase/supabase-js": "2.95.3",
     "html-to-image": "^1.11.13",
     "katex": "^0.16.47",

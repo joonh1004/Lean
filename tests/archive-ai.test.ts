@@ -193,13 +193,35 @@ Deno.test("one Sol request transcribes, computes and checks the answer separatel
   };
   const { body, requests } = await invoke("scan", "admin", scan);
   equal(requests.length, 1);
-  equal(body, scan);
+  equal(body, { ...scan, prompt: "$1+2$의 값은?", answer: "3" });
   const instructions = String(requests[0].instructions);
-  for (const pattern of ["직접 풀고", "보기 번호", "빈 문자열", "손글씨"]) {
+  for (const pattern of ["직접 풀고", "최종 답선지", "빈 문자열", "손글씨"]) {
     equal(instructions.includes(pattern), true);
   }
   equal(instructions.includes("인쇄된 정답만"), false);
 });
+Deno.test("scan keeps statements, tables and conditions before the answer list", async () => {
+  const prompt = "옳은 것을 모두 구하시오.\n@box ㄱ. 조건 1 ㄴ. 조건 2\n| x | y |\n|---|---|\n| 1 | 2 |";
+  const { body } = await invoke("scan", "admin", {
+    ...outputs.scan,
+    prompt: prompt + "\n① ㄱ ② ㄴ ③ ㄱ, ㄴ",
+    answer: "③ ㄱ, ㄴ",
+  });
+  equal(body.prompt, prompt);
+  equal(body.answer, "ㄱ, ㄴ");
+});
+
+Deno.test("numbered conditions before the question are preserved", async () => {
+  const prompt = "두 조건을 만족하는 값을 구하시오.\n① 양수이다.\n② 짝수이다.\n가장 작은 값은?";
+  const { body } = await invoke("scan", "admin", {
+    ...outputs.scan,
+    prompt: prompt + " ① 1 ② 2 ③ 3 ④ 4 ⑤ 5",
+  });
+  equal(body.prompt, prompt);
+  const withoutOptions = await invoke("scan", "admin", { ...outputs.scan, prompt });
+  equal(withoutOptions.body.prompt, prompt);
+});
+
 Deno.test("incomplete scans and oversized answers preserve the question without a guessed answer", async () => {
   for (const prompt of ["", "$x$ + [확인]", "[그림 확인] 길이는?", "1+1"]) {
     const { body, requests } = await invoke("scan", "admin", {

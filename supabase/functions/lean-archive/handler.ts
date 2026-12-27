@@ -234,8 +234,26 @@ export async function handle(req: Request) {
           delete result[field];
         } else result[field] = value;
       }
+      // Apply the same output rule to the primary scan and the visual review.
+      if (typeof result.prompt === "string") {
+        const start = result.prompt.lastIndexOf("①");
+        if (start > 0) {
+          const stem = result.prompt.slice(0, start).trimEnd();
+          const options = result.prompt.slice(start);
+          // Numbered steps or conditions can also use circled digits.
+          const completeQuestion = /[?？]$|(?:시오|구하라|고르라)[.]?$/u.test(stem) ||
+            /(?:[?？]|시오[.]?)\s*\n(?:@box |@figure |\|)/u.test(stem);
+          if (
+            completeQuestion && options.includes("②") &&
+            (/^[①-⑤]/u.test(String(result.answer).trim()) || /②[^③]*③[^④]*④[^⑤]*⑤/u.test(options)) &&
+            !/[?？]|시오[.]?|^@(?:box|figure) |^\||\[확인\]/mu.test(options)
+          ) {
+            result.prompt = stem;
+          }
+        }
+      }
       const answer = typeof result.answer === "string"
-        ? result.answer.trim()
+        ? result.answer.trim().replace(/^[①-⑤]\s*/u, "")
         : "";
       const uncertain = !result.prompt?.trim() ||
         /\[(?:그림\s*)?확인\]/.test(result.prompt + answer);
