@@ -48,7 +48,7 @@ export default function SyncPanel({ problemSave, children }) {
   const account = sessionUser && !/^[a-z][a-z0-9_]{3,19}@lean-users[.]invalid$/.test(sessionUser.email || "") ? null : sessionUser;
   const [verified, setVerified] = useState(null);
   const user = verified && verified.id === account?.id ? account : null;
-  const {auto, ready} = useAutoSync({ config: supported() ? config : null, client, dialog, working, user, setUser, setComparison, problemSave, readBase, remember });
+  const {auto, ready: synced} = useAutoSync({ config: supported() ? config : null, client, dialog, working, user, setUser, setComparison, problemSave, readBase, remember });
   const [authError, setAuthError] = useState("");
   React.useEffect(() => {
     let closed = false;
@@ -62,11 +62,15 @@ export default function SyncPanel({ problemSave, children }) {
     async function check() {
       try {
         const {data, error} = await client.current.from("lean_sync_workspace")
-          .select("owner_id,username,original_owner,role").eq("owner_id", account.id).maybeSingle();
+          .select("owner_id,username,original_owner,role,revision").eq("owner_id", account.id).maybeSingle();
         if (closed) return;
         if (error || !data) throw Error();
         bindMember(data, account.id);
-        setVerified({ id: account.id, admin: data.role === "admin" });
+        // Only reuse a workspace after confirming the owner and server revision.
+        const base = readBase(account.id);
+        const current = Number.isSafeInteger(data.revision) && data.revision > 0 &&
+          base?.revision === data.revision && /^[a-f0-9]{64}$/.test(base.payload);
+        setVerified({ id: account.id, admin: data.role === "admin", current });
       } catch {
         if (!closed) setAuthError("계정 정보를 확인하지 못했어요. 인터넷 연결과 Supabase의 003 역할 SQL 적용 여부를 확인해 주세요.");
       }
@@ -206,15 +210,19 @@ export default function SyncPanel({ problemSave, children }) {
   }
 
   if (!config || !supported()) return <Login notice={!config ? "Supabase 연결 설정을 확인해 주세요." : "HTTPS와 최신 브라우저가 필요해요."} />;
-  if (account === undefined) return <Login notice={auto || "로그인 확인 중…"}>
+  const waiting = <progress aria-label="동기화" className="startup-progress" />;
+  if (account === undefined && !auto) return waiting;
+  if (account === undefined) return <Login notice={auto}>
     {auto && <button onClick={() => location.reload()}>다시 시도</button>}
   </Login>;
   if (!account) return <Login clearError={() => setError("")} onSubmit={signIn} busy={busy} error={error} />;
-  if (!user) return <Login notice={authError || "계정 확인 중…"} error={error}>
+  if (!user && !authError) return waiting;
+  if (!user) return <Login notice={authError} error={error}>
     {authError && <><button onClick={() => location.reload()}>다시 시도</button>
       <button disabled={busy} onClick={signOut}>로그아웃</button></>}
   </Login>;
   const open = () => { if (!problemSave.isPending()) dialog.current?.showModal(); };
+  const ready = synced || verified.current;
   const issue = ["충돌 · 비교 필요", "동기화 재시도", "연결 오류"].includes(auto);
   return <>
     {ready && <dialog ref={profile} className="logout-panel" aria-label="계정 설정"
@@ -229,9 +237,9 @@ export default function SyncPanel({ problemSave, children }) {
       setError("");
       profile.current?.showModal();
     }}>{children(verified.admin, client.current, verified.id)}</AccountContext.Provider> :
-      <Login notice={issue ? auto : "저장된 기록을 확인하고 있어요…"}>
-        {issue && <button onClick={open}>계정 관리 및 동기화</button>}
-      </Login>}
+      issue ? <Login notice={auto}>
+        <button onClick={open}>계정 관리 및 동기화</button>
+      </Login> : waiting}
     {ready && issue && <button type="button" className="sync-launch" onClick={open}>{auto}</button>}
     <dialog ref={dialog} className="sync-panel" aria-labelledby="sync-title"
       onCancel={event => { if (working.current) event.preventDefault(); }}>

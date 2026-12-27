@@ -1,3 +1,5 @@
+import ReviewButton from "./ReviewButton";
+import reviewStyles from "./review-button.css?raw";
 import glassUrl from "./lean-glass.webp";
 import archiveStyles from "./archiveDashboard.css?raw";
 import { pastePhotos } from "./clipboardPhotos";
@@ -71,6 +73,7 @@ ${starsCss}
 @media(max-width:760px){.archive-library{grid-template-columns:minmax(0,1fr);gap:12px}.archive-library .archive-folders{position:static;max-height:32vh;border-right:none;border-bottom:1px solid #dce4ee;padding:0 0 10px}}
 
 ${archiveStyles}
+${reviewStyles}
 </style><body><div id="root"></div></body></html>`;
 const tabs = ["학습 통계", "문제 등록", "보관함", "복습", "문항지"];
 const icons = {
@@ -585,17 +588,16 @@ function Panel({ client, owner, root, reviewRequest, onReviewCount, onReviewTopi
     </>
   );
   const review = (
-    <button
-      className="main"
+    <ReviewButton
       disabled={!current && !queue.length}
       onClick={() => (current ? go(3) : run(() => start(queue[0])))}
     >
       {current
         ? "풀이 계속하기"
         : queue.length
-          ? <>복습 시작 <Icon name="arrow" /></>
+          ? "복습 시작"
           : "오늘 예정된 문제가 없어요"}
-    </button>
+    </ReviewButton>
   );
   return (
     <main>

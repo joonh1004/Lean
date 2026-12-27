@@ -1,3 +1,5 @@
+import ReviewButton from "./ReviewButton";
+import "./review-button.css";
 import Archive from "./Archive.jsx";
 import { memberName } from "./workspaceStorage.js";
 import WorkspaceNav from "./WorkspaceNav.jsx";
@@ -44,9 +46,9 @@ function TodayFocus({ today, reviewCount, reviewTopic, openReview, openSchedule 
       <div className="day-glass">
         <h2>{openReview ? "오늘의 복습" : "주간 시간표"}</h2>
         {openReview && reviewCount != null && <p>남은 문항 {reviewCount}개{reviewTopic && " · " + reviewTopic}</p>}
-        <button onClick={openReview || openSchedule}>
-          {openReview ? "복습 열기" : "시간표 열기"}<span aria-hidden="true">→</span>
-        </button>
+        {openReview
+          ? <ReviewButton onClick={openReview}>복습 열기</ReviewButton>
+          : <button onClick={openSchedule}>시간표 열기 →</button>}
       </div>
     </section>
   );
@@ -242,7 +244,6 @@ export default function Workspace({ client, owner, isAdmin, sampleTasks, sampleE
   const addDate =
     selected ||
     days.find((day) => Number(day.slice(5, 7)) === month.getMonth() + 1);
-  const stamp = records.some((r) => r.isSample) ? "샘플 포함" : null;
   function row(item, context) {
     return (
       <div
@@ -382,7 +383,6 @@ export default function Workspace({ client, owner, isAdmin, sampleTasks, sampleE
                 </h1>
                 <time dateTime={today}>{today.replaceAll("-", ". ")}</time>
               </div>
-              {stamp && <span className="sample">{stamp}</span>}
             </header>
             <div className="today-board">
               <TodayFocus today={today} reviewCount={reviewCount} reviewTopic={reviewTopic}
@@ -448,7 +448,6 @@ export default function Workspace({ client, owner, isAdmin, sampleTasks, sampleE
                 <h2>
                   {month.getFullYear()}년 {month.getMonth() + 1}월
                 </h2>
-                {stamp && <span className="sample">{stamp}</span>}
                 <button aria-label="이전 달" onClick={() => move(-1)}>
                   ‹
                 </button>

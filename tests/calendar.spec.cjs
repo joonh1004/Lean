@@ -43,7 +43,7 @@ test("calendar starts near top without repeated breadcrumb and title", async ({
     .getByRole("region", { name: "월간 캘린더" })
     .boundingBox();
   expect(bounds.y).toBeLessThanOrEqual(80);
-  await expect(page.locator(".sample")).toHaveCount(1);
+  await expect(page.locator(".sample")).toHaveCount(0);
 });
 test("sample titles do not repeat their subject prefix", async ({ page }) => {
   await page.goto("http://127.0.0.1:5173/?view=calendar-sample");

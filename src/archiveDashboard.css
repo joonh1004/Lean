@@ -209,24 +209,9 @@ details.ar-breakdown {
   padding: 8px 11px 8px 22px;
   font-size: 16px;
   color: white;
-  background: linear-gradient(
-    108deg,
-    #101e40,
-    #183574 40%,
-    #2252ca 76%,
-    #367aff
-  );
   box-shadow:
     inset 0 1px 0 #ffffff36,
     0 5px 13px #0d3eac21;
-}
-.ar-glass .ar-icon {
-  width: 34px;
-  height: 34px;
-  padding: 7px;
-  background: #ffffff26;
-  box-shadow: inset 0 0 0 1px #ffffff30;
-  border-radius: 50%;
 }
 .ar-bars {
   display: flex;

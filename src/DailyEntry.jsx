@@ -139,14 +139,6 @@ export default function DailyEntry({ children, entry, session, pending }) {
       onFinish={finish}
       onAdd={addFirst}
       onManage={() => setManaging(true)}
-      sample={
-        session.state.quotes.length > 0 &&
-        defaultState().quotes.some(
-          (q) =>
-            q.id === session.state.days[session.day]?.id &&
-            q.text === session.state.days[session.day]?.text,
-        )
-      }
     />
   );
 }
@@ -162,7 +154,7 @@ function fitTextarea(element) {
   element.style.overflowY = contentHeight > 240 ? "auto" : "hidden";
 }
 function QuoteGate({
-  day, quote, error, onStorageError, onFinish, onAdd, onManage, sample,
+  day, quote, error, onStorageError, onFinish, onAdd, onManage,
 }) {
   const [input, setInput] = useState("");
   const { pending, isPending, run } = usePendingSubmission();
@@ -195,7 +187,6 @@ function QuoteGate({
         <div className="quote-meta">
           <AccountButton className="lean-account" />
           <time dateTime={day}>{day.replaceAll("-", ". ")}</time>
-          {sample && <span className="sample">샘플</span>}
         </div>
         {quote ? (
           <>
