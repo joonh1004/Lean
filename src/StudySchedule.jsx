@@ -9,6 +9,8 @@ import {
   bookFrom,
   weekView,
   applyWeek,
+  planPreviousWeekCopy,
+  isWeekCopy,
   weekdayCols,
   shift,
   monday,
@@ -40,16 +42,19 @@ function read() {
     return null;
   }
 }
-function Modal({ title, close, children, wide = false }) {
+function Modal({ title, close, children, wide = false, className = "", returnFocus }) {
   const ref = useRef(null);
   useEffect(() => {
     const d = ref.current;
     d.showModal();
-    return () => d.close();
-  }, []);
+    return () => {
+      d.close();
+      returnFocus?.current?.focus({ preventScroll: true });
+    };
+  }, [returnFocus]);
   return (
     <dialog
-      className={wide ? "st-wide" : ""}
+      className={wide ? `st-wide ${className}` : className}
       ref={ref}
       aria-label={title}
       onCancel={(e) => {
@@ -65,6 +70,64 @@ function Modal({ title, close, children, wide = false }) {
       </div>
       {children}
     </dialog>
+  );
+}
+const previousWeekLabel = "지난주 시간표 불러오기";
+const weekRange = (week) =>
+  `${week.replaceAll("-", ".")} – ${shift(week, 6).replaceAll("-", ".")}`;
+function PreviousWeekDialog({ copy, error, close, save, returnFocus }) {
+  const [replace, selectReplace] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const pending = useRef(false);
+  const { sourceWeek, week, sourceLessons, targetLessons, layoutChanged, fill } = copy;
+  const hasAction = fill || copy.replace;
+  let message;
+  if (!sourceLessons) message = "지난주에 불러올 수업이 없어요.";
+  else if (!hasAction) message = "이미 같은 시간표예요.";
+  else if (replace) {
+    const scope = targetLessons ? `대상 주의 기존 수업 ${targetLessons}개와 빈칸` : "대상 주의 빈칸";
+    message = `${scope}을 지난주 시간표로 교체해요.`;
+    if (layoutChanged) message += " 수업 시간, 요일, 휴식도 바뀌어요.";
+  } else if (layoutChanged) message = "지난주와 시간표 구성이 달라요.";
+  else if (fill) message = `빈칸에 지난주 수업 ${fill.count}개를 채워요.`;
+  else message = "채울 수 있는 빈칸이 없어요.";
+
+  async function submit(next, notice) {
+    if (pending.current) return;
+    pending.current = true;
+    setSaving(true);
+    if (await save(next, notice)) return;
+    pending.current = false;
+    setSaving(false);
+  }
+  function cancel() {
+    if (!pending.current) close();
+  }
+
+  return (
+    <Modal title={previousWeekLabel} className="st-copy-dialog" close={cancel} returnFocus={returnFocus}>
+      <dl className="st-copy-dates">
+        <div><dt>지난주</dt><dd>{weekRange(sourceWeek)}</dd></div>
+        <div><dt>대상 주</dt><dd>{weekRange(week)}</dd></div>
+      </dl>
+      <p>{message}</p>
+      {error && <p role="alert">{error}</p>}
+      <div className="st-bar st-copy-actions">
+        <button onClick={cancel} disabled={saving}>{hasAction ? "취소" : "닫기"}</button>
+        {!replace && copy.replace && (targetLessons > 0 || !fill) && (
+          <button onClick={() => selectReplace(true)} disabled={saving}>한 주 전체 교체</button>
+        )}
+        {replace ? (
+          <button className="st-del" onClick={() => submit(copy.replace, "지난주 시간표로 교체했어요.")} disabled={saving}>
+            전체 교체
+          </button>
+        ) : fill && (
+          <button className="st-save" onClick={() => submit(fill.book, `빈칸에 수업 ${fill.count}개를 채웠어요.`)} disabled={saving}>
+            빈칸만 채우기
+          </button>
+        )}
+      </div>
+    </Modal>
   );
 }
 function Actions({ close, save, label = "저장", remove, disabled }) {
@@ -911,6 +974,7 @@ export default function StudySchedule({ onOpen }) {
     today = dateKey(now),
     clock = now.toTimeString().slice(0, 5);
   const [selectedSlot, selectSlot] = useState(null);
+  const copyTrigger = useRef(null);
   const [chosen, move] = useState(null),
     week = chosen || monday(today);
   const [data, refresh] = useState(read),
@@ -918,8 +982,15 @@ export default function StudySchedule({ onOpen }) {
     [start, create] = useState(false),
     [draft, edit] = useState(null),
     [cell, pick] = useState(null),
-    [manage, show] = useState(false);
-  const busy = !!(start || draft || cell || manage);
+    [manage, show] = useState(false),
+    [copy, openCopy] = useState(null),
+    [copyNotice, setCopyNotice] = useState(null);
+  const busy = !!(start || draft || cell || manage || copy);
+  useEffect(() => {
+    if (!copyNotice) return;
+    const timer = setTimeout(() => setCopyNotice(null), 3200);
+    return () => clearTimeout(timer);
+  }, [copyNotice]);
   useEffect(() => {
     const timer = setInterval(() => tick(new Date()), 10000);
     const reload = () => {
@@ -958,6 +1029,7 @@ export default function StudySchedule({ onOpen }) {
       }
       if (manage) show(false);
       else pick(null);
+      return true;
     } catch (e) {
       if (!draft && (manage || cell)) {
         show(false);
@@ -968,23 +1040,23 @@ export default function StudySchedule({ onOpen }) {
           ? "다른 창에서 변경됐어요. 다시 열어 주세요."
           : "시간표를 저장하지 못했어요.",
       );
+      return false;
     }
   }
   function change(changes) {
     save({ ...book, changes: { ...book.changes, ...changes } });
   }
-  function begin(name, copy) {
-    const cells = {};
-    if (copy)
-      for (const [slot, v] of Object.entries(items))
-        if (v.value) cells[slot] = v.value;
+  const currentCells = () => Object.fromEntries(Object.entries(items)
+    .filter(([, item]) => item.value)
+    .map(([slot, item]) => [slot, item.value]));
+  function begin(name, copyCurrent) {
     edit(
-      copy
-        ? { ...t, name, id: uuid(), cells }
+      copyCurrent
+        ? { ...t, name, id: uuid(), cells: currentCells() }
         : {
             name,
             id: uuid(),
-            cells,
+            cells: {},
             cols: weekdayCols(5),
             rows: [
               {
@@ -1010,6 +1082,19 @@ export default function StudySchedule({ onOpen }) {
     selectSlot(item.id);
     pick(item);
   }
+  function beginPreviousWeekCopy() {
+    warn("");
+    setCopyNotice(null);
+    openCopy({ week, ...planPreviousWeekCopy(book, plan, week, uuid()) });
+  }
+  async function savePreviousWeekCopy(next, message) {
+    if (!(await save(next))) return false;
+    if (copy.week !== week) move(copy.week);
+    setCopyNotice({ week: copy.week, message });
+    openCopy(null);
+    return true;
+  }
+  const copiedLayout = isWeekCopy(t);
   const choices = [basic, ...book.templates];
   return (
     <section className="study st-weekly">
@@ -1026,6 +1111,7 @@ export default function StudySchedule({ onOpen }) {
             )
           }
         >
+          {copiedLayout && <option value={t.id} disabled>{t.name}</option>}
           {choices.map((v) => (
             <option key={v.id} value={v.id}>
               {v.id === t.id ? t.name : v.name}
@@ -1034,11 +1120,10 @@ export default function StudySchedule({ onOpen }) {
         </select>
         <button onClick={() => show(true)}>과목 관리</button>
         <button
-          onClick={() =>
-            edit(
-              t === basic ? { ...t, id: uuid(), name: "기본 시간표 사본" } : t,
-            )
-          }
+          onClick={() => {
+            if (copiedLayout) begin(t.name, true);
+            else edit(t === basic ? { ...t, id: uuid(), name: "기본 시간표 사본" } : t);
+          }}
         >
           템플릿 편집
         </button>
@@ -1059,8 +1144,12 @@ export default function StudySchedule({ onOpen }) {
               <DateChevron />
             </button>
             <button onClick={() => move(null)}>이번 주</button>
+            <button ref={copyTrigger} className="st-copy-trigger" onClick={beginPreviousWeekCopy}>{previousWeekLabel}</button>
           </div>
-          {error && <p role="alert">{error}</p>}
+          {error && !copy && <p role="alert">{error}</p>}
+          <div role="status" className="st-copy-status">
+            {copyNotice?.week === week && copyNotice.message}
+          </div>
           <Table
             {...{ t, subjects, items, week, today, clock }}
             open={openLesson}
@@ -1095,6 +1184,18 @@ export default function StudySchedule({ onOpen }) {
         </section>
         <ScheduleDetail {...{ lesson, summary, clock }} open={openLesson} />
       </div>
+      {copy && (
+        <PreviousWeekDialog
+          copy={copy}
+          error={error}
+          save={savePreviousWeekCopy}
+          returnFocus={copyTrigger}
+          close={() => {
+            warn("");
+            openCopy(null);
+          }}
+        />
+      )}
       {start && <Start begin={begin} close={() => create(false)} />}
       {draft && (
         <Studio

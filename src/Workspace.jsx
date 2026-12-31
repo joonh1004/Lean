@@ -20,6 +20,7 @@ import {
   calendarDate,
   visibleOnHome,
   createRecord,
+  createDatedRecords,
   updateRecord,
   deleteRecord,
   RECORDS_KEY,
@@ -175,12 +176,12 @@ export default function Workspace({ client, owner, logoSlot, isAdmin, sampleTask
     returnItem.current = record?.id || null;
     setEditor({ type, date, record });
   }
-  async function save(draft) {
+  async function save(draft, dates) {
     const next = editor.record
       ? updateRecord(data.store, editor.record.id, draft)
       : {
           ...data.store,
-          records: [...data.store.records, createRecord(draft)],
+          records: [...data.store.records, ...createDatedRecords(draft, dates)],
         };
     await commit(next);
     setEditor((current) => current === editor ? null : current);

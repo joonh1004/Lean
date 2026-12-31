@@ -84,6 +84,16 @@ export function createRecord(
     ? { ...common, done: false, dueDate: draft.dueDate ?? null }
     : { ...common, time: draft.time ?? null };
 }
+// Build the entire batch before the caller commits it once. A deadline does
+// not change the task's creation day or its independent completion history.
+export function createDatedRecords(draft, dates = null) {
+  if (dates === null) return [createRecord(draft)];
+  if (!["task","event"].includes(draft.type) || !Array.isArray(dates) ||
+      !dates.length || !dates.every(validDate)) throw new Error("Invalid dates");
+  const key = draft.type === "task" ? "dueDate" : "date";
+  return [...new Set(dates)].sort().map(day => createRecord({...draft, [key]: day}));
+}
+
 // Older completed tasks only have their original calendar date.
 export function calendarDate(record) {
   if (record.type !== "task") return record.date;

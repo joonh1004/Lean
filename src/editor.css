@@ -221,3 +221,85 @@
 .record-editor .primary:focus-visible {
   outline-offset: 2px;
 }
+
+/* Keep the native single-date input available for quick entries. */
+.record-date-control {
+  display:flex;
+  gap:8px;
+  align-items:flex-start;
+}
+.record-date-control input { flex:1; }
+.record-editor button.pick-dates {
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  flex:none;white-space:nowrap;min-height:44px;border-radius:12px;
+  background:#eef3ff;color:#1b50b2;font-weight:600;font-size:14px;
+}
+.record-editor button.pick-dates[aria-expanded="true"] { background:#e4edff; }
+.record-editor.with-dates {
+  display:grid;grid-template-columns:minmax(0,1fr) 362px;column-gap:26px;
+  width:min(886px,calc(100vw - 48px));grid-template-rows:auto 1fr;
+}
+.record-editor.with-dates h2,.record-editor.with-dates form {grid-column:1;min-width:0}
+.record-editor.with-dates form {display:flex;flex-direction:column}
+.record-editor.with-dates .editor-actions {margin-top:auto;padding-top:12px}
+.record-editor .date-board {
+  grid-row:1/3;grid-column:2;align-self:start;padding-left:24px;
+  border-left:1px solid #e3e8f1;min-width:0;outline:none;
+}
+.record-editor .date-month,.record-editor .date-footer {
+  display:flex;align-items:center;gap:4px;
+}
+.date-month strong{font-size:19px;letter-spacing:-.04em;margin-right:auto}
+.record-editor .date-month button,.record-editor .date-footer button{
+  display:inline-grid;place-items:center;min-width:44px;min-height:44px;
+  padding:0 10px;font-size:14px;font-weight:600;background:transparent;color:#2056c0;
+}
+.record-editor .date-month button:disabled,.record-editor .date-footer button:disabled{color:#8994aa}
+.date-month svg{width:19px;height:19px}
+.date-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));margin:12px 0;row-gap:3px}
+.date-days>span{display:grid;place-items:center;min-height:28px;color:#65748a;font-size:13px}
+.date-days>span:nth-child(1),.record-editor .date-days button:nth-child(7n+1){color:#bd3a44}
+.date-days>span:nth-child(7),.record-editor .date-days button:nth-child(7n){color:#2857a4}
+.record-editor .date-days button{
+  display:grid;place-items:center;justify-self:center;
+  width:min(100%,44px);height:44px;min-height:44px;
+  padding:0;background:transparent;border-radius:50%;color:#202d43;
+  font-size:16px;font-variant-numeric:tabular-nums;
+}
+.record-editor .date-days button[aria-current="date"]{box-shadow:inset 0 0 0 1.5px #96b5ee}
+.record-editor .date-days button[aria-pressed="true"]{
+  background:#2256bf;color:white;font-weight:650;box-shadow:none;
+}
+.record-editor .date-footer{padding-top:12px;border-top:1px solid #e3e8f1}
+.record-editor .date-footer button:first-child{color:#52637e;margin-left:-8px}
+.record-editor .date-footer span{margin-left:auto;color:#52637e;font-size:14px}
+.record-editor .date-footer button:last-child{background:#eff4ff;color:#214da7;margin-left:6px;padding:0 14px}
+.selected-days{display:flex;gap:4px;align-items:center;flex-wrap:wrap;min-height:44px;max-height:140px;overflow:auto;flex:1;min-width:0}
+.selected-days>span{color:#66768b;font-size:14px}
+.record-editor .selected-days button{display:flex;align-items:center;gap:7px;min-height:44px;font-size:13px;color:#223a63;padding:5px 9px}
+.selected-days button span{font-size:18px;color:#546b90}
+.record-date-control:has(.selected-days){flex-direction:column;gap:6px}
+.record-date-control:has(.selected-days) .pick-dates{min-height:44px}
+.record-editor .editor-actions button{min-height:44px}
+.record-editor .editor-actions .primary{min-width:100px}
+@media(hover:hover) {
+  .record-editor .date-days button[aria-pressed="false"]:hover{background:#f0f3fa}
+}
+@media(max-width:759px){
+  .record-editor.with-dates{display:block;width:min(400px,calc(100vw - 24px));padding:18px}
+  .record-editor.with-dates form{display:none}
+  .record-editor.with-dates h2{margin-bottom:12px;font-size:18px}
+  .record-editor .date-board{padding-left:0;border:none}
+  .overlay.editor-overlay{padding:12px}
+  .record-editor{width:min(480px,calc(100vw - 24px));max-height:calc(100dvh - 24px)}
+}
+@media(max-width:410px){
+  .record-editor{padding:18px}
+  .record-date-control{flex-wrap:wrap}
+  .record-date-control input{flex-basis:145px}
+  .record-editor .pick-dates{font-size:13px}
+}
+@media(any-pointer:coarse){
+  .record-editor button{min-height:44px}
+  .record-editor :is(input,button,select){-webkit-tap-highlight-color:transparent}
+}

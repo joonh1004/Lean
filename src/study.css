@@ -675,6 +675,53 @@ body:has(.st-studio) {
 .st-navigation button:hover {
   background: #e7efff;
 }
+.study .st-copy-trigger,
+.study .st-copy-dialog button {
+  min-height: 44px;
+  min-width: 44px;
+}
+.study .st-copy-trigger {
+  color: var(--ink);
+  background: #edf4ff;
+  white-space: nowrap;
+}
+.st-copy-status {
+  color: var(--ink);
+  font-size: 14px;
+}
+.st-copy-status:not(:empty) {
+  margin-bottom: 12px;
+}
+.study .st-copy-dialog p {
+  font-size: 14px;
+  line-height: 1.5;
+}
+.st-copy-dates {
+  display: grid;
+  gap: 8px;
+  margin: 16px 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #f3f5f8;
+  font-size: 14px;
+}
+.st-copy-dates div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.st-copy-dates dt {
+  min-width: 48px;
+  font-weight: 600;
+}
+.st-copy-dates dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.study .st-copy-actions {
+  justify-content: flex-end;
+  margin: 20px 0 0;
+}
 .st-week-card .st-scroll {
   border: none;
   border-radius: 0;

@@ -152,6 +152,8 @@ export function applyWeek(book, template, week, repeat) {
   ];
   return { ...book, templates, rules };
 }
+const weekCopyPrefix = "week-copy-";
+export const isWeekCopy = (t) => t.id.startsWith(weekCopyPrefix);
 export function weekView(book, plan, week) {
   const t = templateAt(book, week),
     used = new Set(),
@@ -160,7 +162,8 @@ export function weekView(book, plan, week) {
   const rows = t.rows.filter((r) => !r.rest);
   for (const c of t.cols) {
     const date = c.day < 0 ? null : shift(week, c.day);
-    const primary = date && t.cols.find((v) => v.day === c.day) === c;
+    const primary =
+      !isWeekCopy(t) && date && t.cols.find((v) => v.day === c.day) === c;
     rows.forEach((r, i) => {
       const slot = key(r, c),
         id = primary ? date + "." + i : week + "/" + t.id + "/" + slot;
@@ -180,6 +183,71 @@ export function weekView(book, plan, week) {
       extra.push({ id, value });
   }
   return { t, items, extra };
+}
+function layout(t) {
+  return JSON.stringify([
+    t.rows.map(({ name, start, end, rest }) => [name, start, end, rest]),
+    t.cols.map(({ name, day }) => [name, day]),
+  ]);
+}
+export function planPreviousWeekCopy(book, plan, week, snapshotId) {
+  const sourceWeek = shift(week, -7);
+  const source = weekView(book, plan, sourceWeek);
+  const target = weekView(book, plan, week);
+  const from = Object.values(source.items);
+  const to = Object.values(target.items);
+  const layoutChanged = layout(source.t) !== layout(target.t);
+  const sourceLessons = from.filter((item) => item.value).length;
+  const targetLessons = to.filter((item) => item.value).length;
+  const result = {
+    sourceWeek, layoutChanged, sourceLessons, targetLessons, fill: null, replace: null,
+  };
+  if (!sourceLessons) return result;
+
+  if (layoutChanged) {
+    // Date-and-period entries belong to the old layout. Keep them readable as
+    // history and give this one-off layout its own keys for later cell edits.
+    const template = {
+      ...source.t,
+      id: weekCopyPrefix + snapshotId,
+      cells: Object.fromEntries(
+        Object.entries(source.items)
+          .filter(([, item]) => item.value)
+          .map(([slot, item]) => [slot, item.value]),
+      ),
+    };
+    const rules = [
+      { week, repeat: false, template },
+      ...book.rules.filter((r) => r.week !== week || r.repeat),
+    ].sort((a, b) => b.week.localeCompare(a.week));
+    const changes = { ...book.changes };
+    // A removed one-off rule can be the only remaining copy of a lesson.
+    // Explicit entries are already retained by weekView as previous records.
+    if (book.rules.some(rule => rule.week === week && !rule.repeat)) {
+      for (const [slot, item] of Object.entries(target.items)) {
+        if (item.value && !Object.hasOwn(plan, item.id) && !Object.hasOwn(changes, item.id)) {
+          changes[week + "/previous-" + snapshotId + "/" + slot] = item.value;
+        }
+      }
+    }
+    return { ...result, replace: { ...book, rules, changes } };
+  }
+
+  const filled = {};
+  const replaced = {};
+  let changed = false;
+  to.forEach((item, i) => {
+    const value = from[i].value;
+    if (!item.value && value) filled[item.id] = value;
+    if (item.value !== value) changed = true;
+    replaced[item.id] = value;
+  });
+  const count = Object.keys(filled).length;
+  if (count) {
+    result.fill = { count, book: { ...book, changes: { ...book.changes, ...filled } } };
+  }
+  if (changed) result.replace = { ...book, changes: { ...book.changes, ...replaced } };
+  return result;
 }
 export function paint(value, subjects) {
   const s = splitLesson(value)[0];
