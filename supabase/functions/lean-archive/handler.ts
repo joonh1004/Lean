@@ -95,7 +95,7 @@ export async function handle(req: Request) {
     const instructions: Record<string, string> = {
       scan: task === "scan"
         ? [
-          "선택한 한 문항의 인쇄된 출처를 본문과 분리한다. book_theme에는 해당 문제에 적용되는 Theme 값(예: 1~6), book_step에는 STEP 값(예: 2), problem_number에는 그 문항의 인쇄 번호만 앞자리 0까지 보존해 쓴다. Theme, STEP, 번 등의 라벨은 제외한다. 선택지·쪽수·이웃 문항 번호·필기와 혼동하지 않는다. 사진에 보이지 않거나 불명확한 정보는 각각 빈 문자열로 둔다. 추측하지 말고 출처 누락 때문에 문항이나 정답을 비우지 않는다.",
+          "인쇄 출처를 본문과 분리한다. book_theme과 book_step에는 해당 Theme과 STEP 값만, problem_number에는 예제·문항 표지 속 인쇄 번호를 자릿수와 선행 0까지 보존해 쓴다. 필기와 빨간 원 아래 남은 획, 글자 안쪽의 빈 공간, 이웃 숫자의 폭을 대조한다. 출처와 화면 순번, 삽화 속 번호, 선택지·쪽수·이웃 문항을 구분하고 라벨은 제외한다. 불명확한 출처 값만 빈 문자열로 두고 문항과 정답은 유지한다.",
           basePrompt,
         ].join("\n")
         : "",

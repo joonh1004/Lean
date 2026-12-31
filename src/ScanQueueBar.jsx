@@ -62,6 +62,7 @@ export default function ScanQueueBar({
   onAdd,
   onSaveAll,
   busy,
+  cropping,
 }) {
   const active = useRef(null);
   const waiting = items.some((item) => item.status === "waiting");
@@ -149,7 +150,7 @@ export default function ScanQueueBar({
         <button
           type="button"
           className="main"
-          disabled={busy || waiting || running || !count || !onSaveAll}
+          disabled={busy || cropping || waiting || running || !count || !onSaveAll}
           onClick={() => onSaveAll()}
         >
           준비된 {count}개 저장

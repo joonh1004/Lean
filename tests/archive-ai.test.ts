@@ -601,3 +601,22 @@ Deno.test("rate limits and exhausted quota have distinct messages", async () => 
   }
   equal(messages[0] !== messages[1], true);
 });
+
+Deno.test("scan instructions preserve observed pool labels and plot geometry", async () => {
+  const { sessions } = await invoke("scan");
+  const instructions = sessions[0].agent.instructions;
+  for (const phrase of ['"kind":"pool"', '"labels"', '"aspect"', '0.25~4', "선행 0", "빨간 원", "반복 라벨", "출발대"]) {
+    equal(instructions.includes(phrase), true);
+  }
+  const example = instructions.match(/\{"kind":"pool",[^}]+\}/)?.[0];
+  const pool = JSON.parse(example ?? "{}");
+  equal(pool.labels.every((value: string) => /^\d{1,3}$/.test(value)), true);
+});
+
+Deno.test("source number with leading zero and extracted lane order survive the full scan path", async () => {
+  const prompt = '서로 다른 레인을 고르시오.\n@figure {"kind":"pool","labels":["4","3","2","1"]}';
+  const scan = { ...outputs.scan, prompt, problem_number:"08", topic:"조합" };
+  const { body, sessions } = await invoke("scan", "admin", scan, "ok", [image], true);
+  equal(body.at(-1).result, scan);
+  equal(sessions.length, 1);
+});

@@ -147,6 +147,15 @@ createRoot(document.querySelector('section')).render(<Archive client={client} ow
   assert.equal(await count(), 3);
   assert.deepEqual(await status(), [3, 1, 0]);
   await f.locator(".sq-pick").nth(1).click();
+  await btn("영역 선택").click();
+  assert.equal(await btn("준비된 3개 저장").isDisabled(), true, "영역 선택 중 일괄 저장 차단");
+  await btn("돌아가기").click();
+  assert.equal(await btn("준비된 3개 저장").isEnabled(), true);
+  await btn("영역 선택").click();
+  await f.locator(".sq-pick").nth(0).click();
+  await btn("영역 선택").waitFor();
+  assert.equal(await btn("준비된 3개 저장").isEnabled(), true);
+  await f.locator(".sq-pick").nth(1).click();
   const topic = f.getByLabel("단원", { exact: true });
   await topic.fill("수정단원");
   const encoded = await f.locator(".photo-viewer img").getAttribute("src");

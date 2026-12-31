@@ -50,6 +50,7 @@ export default function Registration({
     return [empty("수학",lastBook.current)];
   });
   const [selected, setSelected] = useState(items[0].id);
+  const [cropping, setCropping] = useState(false);
   const selectedRef = useRef(selected);
   const batchRef = useRef(false);
   const [duplicates, setDuplicates] = useState(0);
@@ -67,6 +68,7 @@ export default function Registration({
   const persist = useRef(null);
   const restore = useRef(null);
   function select(value) {
+    setCropping(false);
     selectedRef.current =
       typeof value === "function" ? value(selectedRef.current) : value;
     setSelected(selectedRef.current);
@@ -462,6 +464,7 @@ export default function Registration({
     commit(left);
   }
   function setPhoto(photo, original = photo) {
+    setCropping(false);
     const draft = { ...current.draft, ...(photo ? noLabels : {}), photo, stars: photo ? null : current.draft.stars };
     if (photo && current.converted)
       for (const k of ["topic", "prompt", "answer"])
@@ -596,7 +599,8 @@ export default function Registration({
           onStop={() => pending.current.pause()}
           onResume={() => pending.current.resume()}
           onRetryFailed={storageError ? null : retryFailed}
-          onSaveAll={() => store(items.filter(canSaveScan))}
+          onSaveAll={() => { if (!cropping) store(items.filter(canSaveScan)); }}
+          cropping={cropping}
         />
       )}
       <ScanProgress items={items} meter={meter} />
@@ -626,6 +630,8 @@ export default function Registration({
           draft={current.draft}
           change={changed}
           original={current.original}
+          cropping={cropping}
+          setCropping={setCropping}
           recovering={Boolean(current.ticket)}
           setPhoto={setPhoto}
           convert={() => convert()}

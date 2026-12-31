@@ -73,7 +73,17 @@ ${starsCss}
 .archive-library{display:grid;grid-template-columns:clamp(215px,22vw,310px) minmax(0,1fr);gap:22px;align-items:start}
 .archive-library .archive-folders{position:sticky;top:12px;overflow:auto;max-height:80vh;padding-right:12px;border-right:1px solid #dce4ee}
 .archive-library h2{overflow-wrap:anywhere}
+.archive-library>div{min-width:0}
 @media(max-width:760px){.archive-library{grid-template-columns:minmax(0,1fr);gap:12px}.archive-library .archive-folders{position:static;max-height:32vh;border-right:none;border-bottom:1px solid #dce4ee;padding:0 0 10px}}
+@media screen {
+  html,body{height:100%;overflow:hidden}
+  #root{position:absolute;inset:0;overflow-y:auto;overscroll-behavior-y:contain;scroll-padding-block:18px}
+  #root>main{padding-bottom:max(48px,calc(24px + env(safe-area-inset-bottom,0px)))}
+  .qp-line{max-width:100%;overflow-x:auto}
+}
+@media screen and (pointer:coarse) {
+  input,textarea,select{font-size:16px}
+}
 
 ${archiveStyles}
 ${reviewStyles}
@@ -233,6 +243,23 @@ function StudyOverview({ today, attempts, next, review, count, all, open, showAl
 
 export default function Archive({ client, owner, reviewRequest, onReviewCount, onReviewTopic, displayName }) {
   const [root, setRoot] = useState(null);
+  useEffect(() => {
+    const shell = root?.ownerDocument.defaultView.frameElement?.closest(".lean-workspace");
+    const viewport = window.visualViewport;
+    if (!shell || !viewport) return;
+    function measure() {
+      // A keyboard can shrink the visual viewport without changing CSS dvh.
+      // Keep pinch zoom independent of layout.
+      if (Math.abs(viewport.scale - 1) > 0.01 || !viewport.height) return;
+      shell.style.setProperty("--archive-viewport", Math.floor(viewport.height) + "px");
+    }
+    measure();
+    viewport.addEventListener("resize", measure);
+    return () => {
+      viewport.removeEventListener("resize", measure);
+      shell.style.removeProperty("--archive-viewport");
+    };
+  }, [root]);
   return (
     <>
       <iframe
@@ -243,8 +270,7 @@ export default function Archive({ client, owner, reviewRequest, onReviewCount, o
           display: "block",
           width: "100%",
           border: 0,
-          height: "calc(100dvh - 100px)",
-          minHeight: 480,
+          height: "var(--archive-height, calc(100dvh - 100px))",
         }}
       />
       {root &&
@@ -324,7 +350,7 @@ function Panel({ client, owner, root, reviewRequest, onReviewCount, onReviewTopi
   const go = (t) => {
     T(t);
     N("");
-    root.ownerDocument.defaultView.scrollTo(0, 0);
+    root.scrollTo(0, 0);
   };
   async function run(fn) {
     if (busy) return;
@@ -639,7 +665,7 @@ function Panel({ client, owner, root, reviewRequest, onReviewCount, onReviewTopi
                 <ArchiveFolders questions={all} selection={folder} onSelect={next=>{
                   selectFolder(next);
                   S("");
-                  root.ownerDocument.defaultView.scrollTo(0,0);
+                  root.scrollTo(0,0);
                 }}/>
                 <div>
                 <h2>{[folder.subject,folder.textbook,folder.topic].filter(Boolean).join(" / ") || "보관함"} · {visible.length}</h2>

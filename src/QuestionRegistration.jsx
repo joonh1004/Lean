@@ -21,7 +21,7 @@ export const registrationCss = mathCss + paperCss + cropCss + viewerCss + `
 .check-grid .convert{display:flex;justify-content:center;margin:18px auto 0}
 .check-grid textarea{min-height:250px;resize:vertical;line-height:1.8}
 .check-grid .tools button{padding:8px 13px}
-.book-field{display:flex;align-items:center;gap:12px;width:fit-content;max-width:100%;white-space:nowrap}
+.book-field{display:flex;align-items:center;gap:12px;width:fit-content;max-width:100%;white-space:normal;flex-wrap:wrap}
 .book-field input{width:clamp(165px,30vw,320px);min-width:0;font-weight:400}
 .check-grid .book-source{overflow-wrap:anywhere;display:block;margin:2px 0 10px}
 .reg-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
@@ -31,9 +31,8 @@ export const registrationCss = mathCss + paperCss + cropCss + viewerCss + `
 @media print{details.source-photo{display:none}article{break-inside:avoid}}
 `;
 
-export default function QuestionRegistration({input, blocked, draft, change, original, setPhoto, convert, save, recovering, questions = []}) {
+export default function QuestionRegistration({input, blocked, draft, change, original, setPhoto, convert, save, recovering, cropping, setCropping: crop, questions = []}) {
   const [editing, edit] = useState(!draft.photo && !draft.prompt);
-  const [cropping, crop] = useState(false);
   const {photo,prompt} = draft;
   const hasQuestion = !!prompt.trim();
   const showEditor = editing;
