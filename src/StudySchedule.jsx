@@ -1,4 +1,5 @@
 import DateChevron from "./DateChevron";
+import WeekPicker, { weekRange } from "./WeekPicker";
 import React, { useState, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { dateKey } from "./calendar";
@@ -9,7 +10,7 @@ import {
   bookFrom,
   weekView,
   applyWeek,
-  planPreviousWeekCopy,
+  planWeekCopy,
   isWeekCopy,
   weekdayCols,
   shift,
@@ -72,28 +73,43 @@ function Modal({ title, close, children, wide = false, className = "", returnFoc
     </dialog>
   );
 }
-const previousWeekLabel = "지난주 시간표 불러오기";
-const weekRange = (week) =>
-  `${week.replaceAll("-", ".")} – ${shift(week, 6).replaceAll("-", ".")}`;
-function PreviousWeekDialog({ copy, error, close, save, returnFocus }) {
-  const [replace, selectReplace] = useState(false);
+const importLabel = "시간표 불러오기";
+function WeekImportDialog({ book, plan, copy, error, resetError, close, save, returnFocus }) {
+  const { week, snapshotId } = copy;
+  const [sourceWeek, setSourceWeek] = useState(() => shift(week, -7));
+  const [selected, setSelected] = useState(null);
+  const [calendar, setCalendar] = useState(false);
+  const [replacing, setReplacing] = useState(false);
   const [saving, setSaving] = useState(false);
   const pending = useRef(false);
-  const { sourceWeek, week, sourceLessons, targetLessons, layoutChanged, fill } = copy;
-  const hasAction = fill || copy.replace;
-  let message;
-  if (!sourceLessons) message = "지난주에 불러올 수업이 없어요.";
-  else if (!hasAction) message = "이미 같은 시간표예요.";
-  else if (replace) {
-    const scope = targetLessons ? `대상 주의 기존 수업 ${targetLessons}개와 빈칸` : "대상 주의 빈칸";
-    message = `${scope}을 지난주 시간표로 교체해요.`;
-    if (layoutChanged) message += " 수업 시간, 요일, 휴식도 바뀌어요.";
-  } else if (layoutChanged) message = "지난주와 시간표 구성이 달라요.";
-  else if (fill) message = `빈칸에 지난주 수업 ${fill.count}개를 채워요.`;
-  else message = "채울 수 있는 빈칸이 없어요.";
+  const chooseButton = useRef(null);
+  const result = planWeekCopy(book, plan, week, snapshotId, sourceWeek, selected);
+  const { sourceLessons, targetLessons, layoutChanged, fill, replace, dayCounts,
+    unmatched, overwriteCount, clearCount } = result;
+  const whole = selected === null;
+  const active = selected?.filter(day => dayCounts[day]);
+  const scope = whole ? "한 주 전체" : active.map(day => days[day]).join("·") + "요일";
+
+  function chooseWeek(value) {
+    if (pending.current) return;
+    setSourceWeek(value);
+    resetError();
+    if (calendar) {
+      setCalendar(false);
+      requestAnimationFrame(() => chooseButton.current?.focus({preventScroll:true}));
+    }
+  }
+  function chooseDay(day) {
+    if (pending.current) return;
+    resetError();
+    if (day === null) setSelected(null);
+    else setSelected(prev => prev?.includes(day)
+      ? prev.filter(d => day !== d)
+      : [...(prev || []), day].sort((a,b) => a-b));
+  }
 
   async function submit(next, notice) {
-    if (pending.current) return;
+    if (pending.current || !next) return;
     pending.current = true;
     setSaving(true);
     if (await save(next, notice)) return;
@@ -103,30 +119,98 @@ function PreviousWeekDialog({ copy, error, close, save, returnFocus }) {
   function cancel() {
     if (!pending.current) close();
   }
+  let message;
+  if (sourceWeek === week) message = "적용할 주와 같은 주예요. 다른 주를 선택해 주세요.";
+  else if (selected?.length === 0) message = "불러올 요일을 선택해 주세요.";
+  else if (!sourceLessons) message = whole ? "불러올 수업이 없어요." : "선택한 요일에 수업이 없어요.";
+  else if (replacing) {
+    if (whole && layoutChanged) {
+      message = `대상 주의 기존 수업 ${targetLessons}개를 포함해 한 주 전체를 교체해요. 수업 시간, 요일, 휴식도 바뀌어요.`;
+    } else {
+      message = `${scope}의 기존 수업 ${overwriteCount}개가 바뀌어요.`;
+      if (clearCount) message += ` 이 중 ${clearCount}개는 빈칸이 돼요.`;
+      if (fill) message += ` 빈칸에는 수업 ${fill.count}개를 추가해요.`;
+      if (unmatched) message += ` 시간이 맞지 않는 수업 ${unmatched}개는 제외해요.`;
+    }
+  } else if (whole && layoutChanged) message = "시간표 구성이 달라요. 한 주를 교체하거나 요일을 골라 주세요.";
+  else if (unmatched) {
+    message = (fill ? `빈칸에 수업 ${fill.count}개를 채워요. ` : "") +
+      `요일과 시간이 일치하지 않는 수업 ${unmatched}개는 제외돼요.`;
+  } else if (!fill && !replace) message = "이미 같은 시간표예요.";
+  else if (fill) message = `빈칸에 수업 ${fill.count}개를 채워요.`;
+  else message = "채울 수 있는 빈칸이 없어요.";
 
   return (
-    <Modal title={previousWeekLabel} className="st-copy-dialog" close={cancel} returnFocus={returnFocus}>
-      <dl className="st-copy-dates">
-        <div><dt>지난주</dt><dd>{weekRange(sourceWeek)}</dd></div>
-        <div><dt>대상 주</dt><dd>{weekRange(week)}</dd></div>
-      </dl>
-      <p>{message}</p>
-      {error && <p role="alert">{error}</p>}
-      <div className="st-bar st-copy-actions">
-        <button onClick={cancel} disabled={saving}>{hasAction ? "취소" : "닫기"}</button>
-        {!replace && copy.replace && (targetLessons > 0 || !fill) && (
-          <button onClick={() => selectReplace(true)} disabled={saving}>한 주 전체 교체</button>
-        )}
-        {replace ? (
-          <button className="st-del" onClick={() => submit(copy.replace, "지난주 시간표로 교체했어요.")} disabled={saving}>
-            전체 교체
-          </button>
-        ) : fill && (
-          <button className="st-save" onClick={() => submit(fill.book, `빈칸에 수업 ${fill.count}개를 채웠어요.`)} disabled={saving}>
-            빈칸만 채우기
-          </button>
-        )}
-      </div>
+    <Modal title={importLabel} className="st-copy-dialog" close={cancel} returnFocus={returnFocus}>
+      <div className="st-copy-target"><span>적용할 주</span><strong>{weekRange(week)}</strong></div>
+      <div className="st-copy-heading">불러올 주</div>
+      {calendar ? (
+        <WeekPicker value={sourceWeek} onChange={chooseWeek} onBack={() => chooseWeek(sourceWeek)} />
+      ) : (
+        <>
+          <div className="st-source-nav">
+            <button aria-label="불러올 주 이전 주" disabled={saving || replacing}
+              onClick={() => chooseWeek(shift(sourceWeek, -7))}><DateChevron previous /></button>
+            <button className="st-source-date" ref={chooseButton} disabled={saving || replacing}
+              aria-label="달력에서 주 선택" onClick={() => setCalendar(true)}>
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none"
+                stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+                <rect x="3" y="5" width="18" height="16" rx="3" />
+                <path d="M7 3v4m10-4v4M3 10h18M8 14h1m3 0h1m3 0h1M8 17h1m3 0h1" />
+              </svg>
+              <span aria-live="polite">{weekRange(sourceWeek)}</span>
+            </button>
+            <button aria-label="불러올 주 다음 주" disabled={saving || replacing}
+              onClick={() => chooseWeek(shift(sourceWeek, 7))}><DateChevron /></button>
+          </div>
+          <div className="st-copy-heading">
+            <span>불러올 요일</span>
+            <button className="st-all-week" aria-pressed={whole} disabled={saving || replacing}
+              onClick={() => chooseDay(null)}>한 주 전체</button>
+          </div>
+          <div className="st-copy-days" role="group" aria-label="불러올 요일">
+            {days.map((day, index) => {
+              const count = dayCounts[index];
+              const checked = selected?.includes(index) || false;
+              return (
+                <button key={day} aria-label={day+"요일"} aria-pressed={checked}
+                  aria-describedby={"st-copy-count-"+index}
+                  disabled={saving || replacing || (!count && !checked)}
+                  onClick={() => chooseDay(index)}>
+                  <span>{day}</span>
+                  <small id={"st-copy-count-"+index}>{count ? count+"개" : "없음"}</small>
+                </button>
+              );
+            })}
+          </div>
+          <p role="status" className="st-copy-summary">{message}</p>
+          {error && <p role="alert">{error}</p>}
+          <div className="st-bar st-copy-actions">
+            {replacing ? (
+              <>
+                <button disabled={saving} onClick={() => {resetError();setReplacing(false);}}>돌아가기</button>
+                  <button className="st-del" onClick={() => submit(replace, unmatched ? "시간이 맞는 수업만 반영했어요." : scope + " 시간표를 교체했어요.")} disabled={saving}>
+                  {whole ? "전체 교체" : "교체하기"}
+                </button>
+              </>
+            ) : (
+              <>
+                <button onClick={cancel} disabled={saving}>취소</button>
+                {replace && (overwriteCount > 0 || !fill) && (
+                  <button onClick={() => {resetError();setReplacing(true);}} disabled={saving}>
+                    {whole ? "한 주 전체 교체" : unmatched ? "일치 수업 교체" : "선택 요일 교체"}
+                  </button>
+                )}
+                {fill && (
+                  <button className="st-save" onClick={() => submit(fill.book, `빈칸에 수업 ${fill.count}개를 채웠어요.`)} disabled={saving}>
+                    빈칸만 채우기
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        </>
+      )}
     </Modal>
   );
 }
@@ -1082,12 +1166,12 @@ export default function StudySchedule({ onOpen }) {
     selectSlot(item.id);
     pick(item);
   }
-  function beginPreviousWeekCopy() {
+  function beginWeekImport() {
     warn("");
     setCopyNotice(null);
-    openCopy({ week, ...planPreviousWeekCopy(book, plan, week, uuid()) });
+    openCopy({ week, snapshotId: uuid() });
   }
-  async function savePreviousWeekCopy(next, message) {
+  async function saveWeekImport(next, message) {
     if (!(await save(next))) return false;
     if (copy.week !== week) move(copy.week);
     setCopyNotice({ week: copy.week, message });
@@ -1144,7 +1228,7 @@ export default function StudySchedule({ onOpen }) {
               <DateChevron />
             </button>
             <button onClick={() => move(null)}>이번 주</button>
-            <button ref={copyTrigger} className="st-copy-trigger" onClick={beginPreviousWeekCopy}>{previousWeekLabel}</button>
+            <button ref={copyTrigger} className="st-copy-trigger" onClick={beginWeekImport}>{importLabel}</button>
           </div>
           {error && !copy && <p role="alert">{error}</p>}
           <div role="status" className="st-copy-status">
@@ -1185,10 +1269,13 @@ export default function StudySchedule({ onOpen }) {
         <ScheduleDetail {...{ lesson, summary, clock }} open={openLesson} />
       </div>
       {copy && (
-        <PreviousWeekDialog
+        <WeekImportDialog
+          book={book}
+          plan={plan}
           copy={copy}
           error={error}
-          save={savePreviousWeekCopy}
+          resetError={() => warn("")}
+          save={saveWeekImport}
           returnFocus={copyTrigger}
           close={() => {
             warn("");

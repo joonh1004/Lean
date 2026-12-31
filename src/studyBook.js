@@ -190,21 +190,37 @@ function layout(t) {
     t.cols.map(({ name, day }) => [name, day]),
   ]);
 }
-export function planPreviousWeekCopy(book, plan, week, snapshotId) {
-  const sourceWeek = shift(week, -7);
+function slotsByTime(items) {
+  const slots = new Map();
+  for (const item of items) {
+    const slot = `${item.c.day}/${item.r.start}/${item.r.end}`;
+    if (!slots.has(slot)) slots.set(slot, []);
+    slots.get(slot).push(item);
+  }
+  return slots;
+}
+export function planWeekCopy(book, plan, week, snapshotId, sourceWeek, selectedDays) {
   const source = weekView(book, plan, sourceWeek);
   const target = weekView(book, plan, week);
   const from = Object.values(source.items);
   const to = Object.values(target.items);
   const layoutChanged = layout(source.t) !== layout(target.t);
-  const sourceLessons = from.filter((item) => item.value).length;
-  const targetLessons = to.filter((item) => item.value).length;
+  const wholeWeek = selectedDays === null;
+  const selection = new Set(Array.isArray(selectedDays) ? selectedDays : []);
+  const selected = (item) => wholeWeek || (item.c.day >= 0 && selection.has(item.c.day));
+  const sourceLessons = from.filter((item) => selected(item) && item.value).length;
+  const targetLessons = to.filter((item) => selected(item) && item.value).length;
+  const dayCounts = Array(days.length).fill(0);
+  for (const item of from) {
+    if (item.value && item.c.day >= 0) dayCounts[item.c.day]++;
+  }
   const result = {
-    sourceWeek, layoutChanged, sourceLessons, targetLessons, fill: null, replace: null,
+    sourceWeek, layoutChanged, sourceLessons, targetLessons, dayCounts,
+    unmatched: 0, overwriteCount: 0, clearCount: 0, fill: null, replace: null,
   };
-  if (!sourceLessons) return result;
+  if (week === sourceWeek || !sourceLessons) return result;
 
-  if (layoutChanged) {
+  if (layoutChanged && wholeWeek) {
     // Date-and-period entries belong to the old layout. Keep them readable as
     // history and give this one-off layout its own keys for later cell edits.
     const template = {
@@ -233,20 +249,54 @@ export function planPreviousWeekCopy(book, plan, week, snapshotId) {
     return { ...result, replace: { ...book, rules, changes } };
   }
 
+  const shouldCopy = (item) => selected(item) && (wholeWeek || dayCounts[item.c.day] > 0);
+  const pairs = [];
+  if (layoutChanged) {
+    const sourceSlots = slotsByTime(from.filter(shouldCopy));
+    const targetSlots = slotsByTime(to.filter(selected));
+    for (const [slot, items] of sourceSlots) {
+      const matches = targetSlots.get(slot);
+      if (items.length === 1 && matches?.length === 1) {
+        pairs.push([items[0], matches[0]]);
+      } else {
+        result.unmatched += items.filter((item) => item.value).length;
+      }
+    }
+  } else {
+    from.forEach((item, index) => {
+      if (shouldCopy(item)) pairs.push([item, to[index]]);
+    });
+  }
+
   const filled = {};
   const replaced = {};
   let changed = false;
-  to.forEach((item, i) => {
-    const value = from[i].value;
+  let overwriteCount = 0;
+  let clearCount = 0;
+  for (const [{ value }, item] of pairs) {
+    // With a partial time match, only place actual classes. The unmatched
+    // lesson may be occupying a different slot on the destination day.
+    if (result.unmatched && !value) continue;
     if (!item.value && value) filled[item.id] = value;
-    if (item.value !== value) changed = true;
-    replaced[item.id] = value;
-  });
+    const different = item.value !== value;
+    if (wholeWeek || different) replaced[item.id] = value;
+    if (different) {
+      changed = true;
+      if (item.value) {
+        overwriteCount++;
+        if (!value) clearCount++;
+      }
+    }
+  }
   const count = Object.keys(filled).length;
   if (count) {
     result.fill = { count, book: { ...book, changes: { ...book.changes, ...filled } } };
   }
-  if (changed) result.replace = { ...book, changes: { ...book.changes, ...replaced } };
+  if (changed && (!result.unmatched || overwriteCount > 0)) {
+    result.replace = { ...book, changes: { ...book.changes, ...replaced } };
+    result.overwriteCount = overwriteCount;
+    result.clearCount = clearCount;
+  }
   return result;
 }
 export function paint(value, subjects) {

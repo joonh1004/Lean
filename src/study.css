@@ -696,31 +696,116 @@ body:has(.st-studio) {
   font-size: 14px;
   line-height: 1.5;
 }
-.st-copy-dates {
-  display: grid;
-  gap: 8px;
-  margin: 16px 0;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: #f3f5f8;
-  font-size: 14px;
-}
-.st-copy-dates div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-}
-.st-copy-dates dt {
-  min-width: 48px;
-  font-weight: 600;
-}
-.st-copy-dates dd {
-  margin: 0;
+.study dialog.st-copy-dialog {
+  width: min(526px, calc(100vw - 28px));
+  max-width: calc(100vw - 28px);
+  box-sizing: border-box;
   font-variant-numeric: tabular-nums;
+  overscroll-behavior: contain;
 }
-.study .st-copy-actions {
-  justify-content: flex-end;
-  margin: 20px 0 0;
+.st-copy-target,.st-copy-heading,.st-source-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.st-copy-target {
+  margin-top: 14px;
+  padding: 14px 16px;
+  font-size: 14px;
+  border-radius: 14px;
+  background: #f2f5fa;
+  color: #4a607c;
+}
+.st-copy-target strong { color: #233955; font-weight: 600 }
+.st-copy-heading { margin: 18px 0 10px; font-size: 15px; font-weight: 600 }
+.st-source-nav {
+  display: grid;
+  grid-template-columns: 44px minmax(0,1fr) 44px;
+  text-align: center;
+}
+.study .st-source-nav button {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 0;
+  gap: 8px;
+  color: #1d4b9b;
+  font-size: 16px;
+  border-radius: 12px;
+}
+.st-source-nav svg { flex: none; width:19px; height:19px }
+.study .st-source-nav .st-source-date { color:#1d2e47 }
+.study .st-copy-dialog .st-all-week {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  border:0;
+  background:#f0f3fa;
+  color:#455a79;
+  border-radius:24px;
+  font-size:14px;
+  padding:0 16px;
+}
+.st-copy-days,.study .st-week-picker .st-date-stripe {
+  display:grid;
+  grid-template-columns:repeat(7,minmax(0,1fr));
+  text-align:center;
+  gap:6px;
+}
+.study .st-copy-days button {
+  display: grid;
+  gap:4px;
+  align-content:center;
+  min-width:0;
+  padding:10px 0;
+  color:#273c55;
+  min-height:68px;
+  font-size:16px;
+  border-radius:14px;
+}
+.st-copy-days small{color:#60728c;font-weight:500;font-size:12px}
+.study .st-copy-days button:disabled:not([aria-pressed="true"]) {color:#95a0b1;background:#f6f8fb;border-color:transparent}
+.st-copy-days button:disabled:not([aria-pressed="true"]) small {color:#8590a1}
+.study .st-copy-dialog button[aria-pressed="true"] {
+  color:#fff;background:#2256bf;outline:none;border-color:transparent;
+}
+.study .st-copy-dialog button[aria-pressed="true"] small { color:white }
+.study .st-copy-dialog button:focus-visible { outline:3px solid #8ab3ff; outline-offset:1px }
+.study .st-copy-summary { margin:18px 0 0; min-height:21px; word-break:keep-all }
+.study .st-bar.st-copy-actions { justify-content:flex-end; margin:20px 0 0; gap:8px }
+.study .st-copy-actions button:first-child { margin-right:auto }
+.study .st-copy-actions .st-save { background:#2256bf }
+.study .st-copy-actions .st-del { background:#ac3143; color:white; border-color:transparent }
+.study .st-week-picker .st-date-stripe {
+  padding:0;
+  width:100%;
+  align-items:center;
+  height:45px;
+  border:0;
+  border-radius:10px;
+  font-size:15px;
+}
+.st-date-stripe .outside {opacity:.51}
+.study .st-week-picker .st-day-head { font-size:13px; color:#64748b }
+@media(hover:hover) {
+  .study .st-week-picker button.st-date-stripe[aria-pressed="false"]:hover { background:#f1f5fc }
+}
+@media (max-width: 520px) {
+  .study dialog.st-copy-dialog {padding:16px}
+  .st-source-nav,.st-copy-days {gap:3px}
+  .study .st-source-nav button {font-size:14px;gap:5px}
+  .st-copy-target {font-size:13px;padding:12px 10px}
+  .study .st-copy-days button {min-height:62px;border-radius:11px}
+  .study .st-copy-actions button {padding-inline:8px}
+  .study .st-copy-actions {gap:4px}
+}
+@media (max-width: 385px) {
+  .st-copy-days {grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+  .study .st-copy-days button {min-height:54px;padding:6px 0}
+  .st-source-date svg {display:none}
+  .study .st-bar.st-copy-actions {gap:5px}
+  .study .st-bar.st-copy-actions button {font-size:12px;padding:0 6px}
 }
 .st-week-card .st-scroll {
   border: none;

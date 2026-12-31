@@ -52,6 +52,7 @@ async function audit(engine){
     const field=name=>dialog.getByLabel(name,{exact:true});
     const read=()=>p.evaluate(key=>JSON.parse(localStorage.getItem(key)).records,RECORDS_KEY);
     const snapshot=async name=>{
+      if(process.env.LEAN_WEEK_PREVIEW && !name.includes("week"))return;
       if(process.env.LEAN_DATES_OUT&&touch)await p.screenshot({path:join(process.env.LEAN_DATES_OUT,name+".png"),animations:"disabled"});
     };
     const assertFit=async()=>{
@@ -169,9 +170,29 @@ async function audit(engine){
     await click("홈",p);
     if(process.env.LEAN_WEEK_PREVIEW){
       await click("시간표",p);
-      await click("지난주 시간표 불러오기",p);
+      await click("시간표 불러오기",p);
       await dialog.waitFor();
+      await click("월요일");
+      await click("수요일");
+      await click("금요일");
       await snapshot("week");
+      await click("선택 요일 교체");
+      await snapshot("week-confirm");
+      await click("돌아가기");
+      await click("달력에서 주 선택");
+      await snapshot("choose-week");
+      await click("2026-12-21 주 선택");
+      await p.setViewportSize({width:820,height:1180});
+      await snapshot("week-portrait");
+      await p.setViewportSize({width:390,height:670});
+      await snapshot("week-narrow");
+      assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+      await p.setViewportSize({width:320,height:640});
+      const buttons=dialog.getByRole("group",{name:"불러올 요일"}).getByRole("button");
+      const sizes=await buttons.evaluateAll(els=>els.map(el=>el.getBoundingClientRect().width));
+      assert.ok(sizes.length===7 && sizes.every(width=>width>=44),JSON.stringify(sizes));
+      assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+      await snapshot("week-split");
     }
     assert.deepEqual(errors,[]);
     console.log(engine.name(),"multi-date task, event, reload, write failure, retry, single edit, cancel and layout PASS");
