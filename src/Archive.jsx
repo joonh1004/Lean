@@ -1,4 +1,5 @@
 import { invokeArchiveAgent } from "./progressStream";
+import { bindArchiveViewport } from "./archiveViewport";
 import { archiveQuestion } from "./archiveQuestion";
 import ReviewImageButton from "./ReviewImageButton";
 import ReviewButton from "./ReviewButton";
@@ -13,7 +14,7 @@ import { planWrongExam, examCandidates, composeWrongExam } from "./wrongExam";
 import ArchiveFolders, { folderCss, entireLibrary } from "./ArchiveFolders";
 import Registration from "./Registration";
 import { queueCss } from "./ScanQueueBar";
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import QuestionPaper, { Line } from "./QuestionPaper";
 import { registrationCss } from "./QuestionRegistration";
@@ -76,17 +77,24 @@ ${starsCss}
 .archive-library>div{min-width:0}
 @media(max-width:760px){.archive-library{grid-template-columns:minmax(0,1fr);gap:12px}.archive-library .archive-folders{position:static;max-height:32vh;border-right:none;border-bottom:1px solid #dce4ee;padding:0 0 10px}}
 @media screen {
-  html,body{height:100%;overflow:hidden}
+  html,body{height:100%;overflow:hidden;overflow:clip}
   #root{position:absolute;inset:0;overflow-y:auto;overscroll-behavior-y:contain;scroll-padding-block:18px}
   #root>main{padding-bottom:max(48px,calc(24px + env(safe-area-inset-bottom,0px)))}
   .qp-line{max-width:100%;overflow-x:auto}
 }
-@media screen and (pointer:coarse) {
-  input,textarea,select{font-size:16px}
-}
-
 ${archiveStyles}
 ${reviewStyles}
+@media screen and (any-pointer:coarse) {
+  input,textarea,select{font-size:16px}
+  #root textarea{max-height:max(72px,calc(100vh - 48px))}
+  #root .check-grid textarea{min-height:clamp(72px,calc(100vh - 48px),250px)}
+  button,select,input{min-height:44px}
+  button,select{min-width:44px}
+  button,input,select,textarea{-webkit-tap-highlight-color:transparent}
+  .sq-actions button,.check-grid .tools button,.sq-item .sq-remove{min-height:44px}
+  .sq-item .sq-remove{width:44px}
+  input:focus,textarea:focus,select:focus{border-color:#265dcc;outline:2px solid #265dcc;outline-offset:-2px}
+}
 </style><body><div id="root"></div></body></html>`;
 const tabs = ["학습 통계", "문제 등록", "보관함", "복습", "문항지"];
 const icons = {
@@ -241,25 +249,11 @@ function StudyOverview({ today, attempts, next, review, count, all, open, showAl
   );
 }
 
-export default function Archive({ client, owner, reviewRequest, onReviewCount, onReviewTopic, displayName }) {
+export default function Archive({ active = true, client, owner, reviewRequest, onReviewCount, onReviewTopic, displayName }) {
   const [root, setRoot] = useState(null);
-  useEffect(() => {
-    const shell = root?.ownerDocument.defaultView.frameElement?.closest(".lean-workspace");
-    const viewport = window.visualViewport;
-    if (!shell || !viewport) return;
-    function measure() {
-      // A keyboard can shrink the visual viewport without changing CSS dvh.
-      // Keep pinch zoom independent of layout.
-      if (Math.abs(viewport.scale - 1) > 0.01 || !viewport.height) return;
-      shell.style.setProperty("--archive-viewport", Math.floor(viewport.height) + "px");
-    }
-    measure();
-    viewport.addEventListener("resize", measure);
-    return () => {
-      viewport.removeEventListener("resize", measure);
-      shell.style.removeProperty("--archive-viewport");
-    };
-  }, [root]);
+  useLayoutEffect(() => {
+    if (active && root) return bindArchiveViewport(root);
+  }, [active, root]);
   return (
     <>
       <iframe

@@ -354,7 +354,7 @@ export default function Workspace({ client, owner, logoSlot, isAdmin, sampleTask
         )}
         {isAdmin && client && owner && (
           <section className="archive-screen" hidden={view !== "archive"} aria-label="수학 아카이브">
-            <Archive client={client} owner={owner} displayName={memberName}
+            <Archive active={view === "archive"} client={client} owner={owner} displayName={memberName}
               reviewRequest={reviewRequest} onReviewCount={setReviewCount} onReviewTopic={setReviewTopic} />
           </section>
         )}

@@ -28,6 +28,25 @@ export const registrationCss = mathCss + paperCss + cropCss + viewerCss + `
 .reg-head h2{margin:0}
 .reg-save{display:flex;justify-content:flex-end}
 @media(max-width:760px){.check-grid,.check-meta{grid-template-columns:minmax(0,1fr);gap:12px}.check-meta label{margin:6px 0 0}.folder-field select{margin-bottom:5px}}
+@media screen and (any-pointer:coarse) {
+  .registration-fields{display:grid;gap:16px;margin-top:18px}
+  .registration-fields label{margin:0;min-width:0}
+  .registration-fields input{margin:6px 0 0;height:46px;padding-inline:13px;font-weight:400}
+  .registration-fields .folder-field{gap:6px}
+  .registration-fields .folder-field select{
+    flex:0 0 46px;width:46px;height:46px;margin:0;padding:0;
+    -webkit-appearance:none;appearance:none;
+    background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6' fill='none' stroke='%233a4a61' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/20px no-repeat;
+  }
+  .rating-save .main{min-height:46px;padding-inline:22px}
+}
+@media screen and (any-pointer:coarse) and (max-height:480px){
+  .registration-fields{gap:10px;margin-top:12px}
+  .registration-fields input{margin-top:4px}
+}
+@media screen and (any-pointer:coarse) and (min-width:620px) and (max-width:760px){
+  .check-meta{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr)}
+}
 @media print{details.source-photo{display:none}article{break-inside:avoid}}
 `;
 
@@ -96,10 +115,12 @@ export default function QuestionRegistration({input, blocked, draft, change, ori
           hasQuestion ? <QuestionPaper prompt={prompt}/> : <div className="empty-sheet" aria-hidden="true">1.</div>}
       </div>
     </div>
-    <div className="check-meta">
-      {folderField("subject","과목",60)}{folderField("topic","단원",100)}{field("answer","정답 (선택)",1500)}
+    <div className="registration-fields">
+      <div className="check-meta">
+        {folderField("subject","과목",60)}{folderField("topic","단원",100)}{field("answer","정답 (선택)",1500)}
+      </div>
+      {field("purpose","학습 목적 (선택)",500)}
+      <div className="rating-save"><QuestionStars value={draft.stars}/><button className="main" disabled={cropping || /\[(그림 )?확인\]/.test(prompt) || !hasQuestion || !draft.topic.trim() || !draft.subject.trim()} onClick={save}>보관함에 저장</button></div>
     </div>
-    {field("purpose","학습 목적 (선택)",500)}
-    <div className="rating-save"><QuestionStars value={draft.stars}/><button className="main" disabled={cropping || /\[(그림 )?확인\]/.test(prompt) || !hasQuestion || !draft.topic.trim() || !draft.subject.trim()} onClick={save}>보관함에 저장</button></div>
   </>;
 }

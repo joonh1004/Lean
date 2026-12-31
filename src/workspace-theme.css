@@ -8,6 +8,15 @@ body:has(.lean-workspace){background:#f2f3f5;color:#18191d}
 /* Let the actual one- or two-row navigation determine the remaining space.
    The archive scrolls inside the frame, never against a second page scrollbar. */
 @media screen {
+  html:has(.lean-workspace[data-archive-aligned]),body:has(.lean-workspace[data-archive-aligned]) {
+    overflow: hidden;
+    overscroll-behavior-y: none;
+  }
+  .lean-workspace.shell[data-archive-aligned] {
+    position: fixed;
+    inset-inline: 0;
+    top: var(--archive-top, 0px);
+  }
   .lean-workspace.shell:has(>main>.archive-screen:not([hidden])) {
     display: flex;
     flex-direction: column;
@@ -26,6 +35,10 @@ body:has(.lean-workspace){background:#f2f3f5;color:#18191d}
     flex: 1;
     min-height: 0;
     --archive-height: 100%;
+  }
+  .lean-workspace.shell[data-archive-compact]>.workspace-header {
+    padding-block: 6px;
+    gap: 6px;
   }
 }
 .lean-workspace.shell>.workspace-header{

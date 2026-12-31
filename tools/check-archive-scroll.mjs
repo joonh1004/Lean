@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { mkdtemp } from "node:fs/promises";
 import assert from "node:assert/strict";
+import { checkKeyboard } from "./archive-keyboard-check.mjs";
 
 const entry = resolve("scroll-fixture.jsx").replaceAll("\\", "/");
 const fixture = `
@@ -16,12 +17,15 @@ import "./src/style.css";
 import "./src/flow.css";
 import "./src/workspace-theme.css";
 const owner = 'TEST-SCROLL';
+window.saved = [];
 const client = {
   functions: {invoke: async () => new Promise(resolve => {
     window.finishScan = () => resolve({data:{prompt:"합성 문항",topic:"조합",answer:"2"}});
   })},
   from(name) {
     return { select(){return this},eq(){return this},order(){return this},
+      insert(row){if(name!=="lean_questions") throw Error("Unexpected write");window.saved.push(row);this.id=row.id;return this},
+      single(){return {data:{id:this.id,created_at:"2026-01-02"}}},
       in(){return {data:[]}},range(){return {data:name==="lean_questions"?questions:[]}} };
   }
 };
@@ -80,6 +84,7 @@ async function audit(engine){
     await p.route("**/*",r=>{
       const url=new URL(r.request().url());
       if(url.origin!==base)return r.abort();
+      if(url.pathname==="/__lean/archive-image")return r.fulfill({json:{saved:true}});
       if(url.pathname==="/demo")return r.fulfill({contentType:"text/html",body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module" src="/scroll-fixture.jsx"></script>'});
       return r.continue();
     });
@@ -116,6 +121,8 @@ async function audit(engine){
       check(gap>=32 && box.y>=0 && box.x+box.width<=width+1,id+" final control inaccessible");
     };
     const save=button(f,"보관함에 저장");
+    await checkKeyboard(p, f, engine.name(), check);
+    if(process.env.LEAN_KEYBOARD_ONLY) return;
     // Deliver native gesture events to the photo and the adjacent preview.
     // Mobile WebKit supports tap and programmatic scrolling, not swipe or wheel.
     const cdp=engine===chromium ? await p.context().newCDPSession(p) : null;
@@ -176,7 +183,24 @@ async function audit(engine){
       await button(p,label).tap();
       assert.equal(await button(p,label).getAttribute("aria-current"),"page");
       check(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1), label+" outer overflow");
+      if(label!=="아카이브") check(await p.locator(".lean-workspace").evaluate(el=>
+        getComputedStyle(el).position!=="fixed" && !el.style.getPropertyValue("--archive-top")),label+" retained keyboard layout");
     }
+    await f.getByLabel("학습 목적 (선택)").tap();
+    await p.evaluate(()=>{
+      const view=window.visualViewport;
+      Object.defineProperty(view,"height",{value:386,configurable:true});
+      Object.defineProperty(view,"offsetTop",{value:434,configurable:true});
+      view.dispatchEvent(new Event("resize"));
+    });
+    await p.waitForFunction(()=>Math.abs(document.querySelector("iframe").getBoundingClientRect().bottom-820)<2 &&
+      document.querySelector("iframe").getBoundingClientRect().height<386);
+    await save.tap();
+    await f.locator(".sq-pick").nth(6).waitFor({state:"detached",timeout:15000});
+    assert.deepEqual(await p.evaluate(()=>window.saved.map(q=>[q.id,q.purpose,q.answer])),
+      [["p2","임시 입력 보존","13"]]);
+    assert.equal(await f.locator(".sq-pick").count(),6);
+    console.log(engine.name(),"single tap saved the selected draft once and retained the other six");
   }finally{await browser.close()}
 }
 try {
