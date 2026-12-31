@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { captureLocal, importLocal, localGuard, registry, restoreLocal, withUnchangedLocal } from './syncLocal.js';
+import { captureLocal, importLocal, localGuard, registry, restoreLocal, finishRestore, withUnchangedLocal } from './syncLocal.js';
 import { createSyncRemote, decodeSnapshot, digest, encodeSnapshot, syncStatus } from './syncProtocol.js';
 import config from 'virtual:lean-sync-config';
 import './sync.css';
@@ -146,7 +146,7 @@ export default function SyncPanel({ problemSave, children }) {
       const localHash = await digest(localPayload);
       const status = await withUnchangedLocal(guard, () => {
         const result = unreadable ? 'unreadable' : syncStatus(readBase(user.id), { ...cloud, payload: cloudHash }, localHash);
-        if (result === 'same') remember(user.id, registry().id, cloud.revision, cloudHash);
+        if (result === 'same') { remember(user.id, registry().id, cloud.revision, cloudHash); finishRestore(); }
         return result;
       });
       setComparison({ owner: user.id, cloud, cloudHash, guard, localPayload, localError, previous, status });
@@ -173,7 +173,7 @@ export default function SyncPanel({ problemSave, children }) {
       const result = await api.read(user.id);
       if (result.revision !== revision || result.payload !== payload)
         throw new Error('전송 이후 클라우드가 바뀌었거나 확인할 수 없어요. 다시 비교해 주세요.');
-      if (source === 'local') remember(user.id, registry().id, revision, hash);
+      if (source === 'local') { remember(user.id, registry().id, revision, hash); finishRestore(); }
       invalidate();
       setMessage(`클라우드 버전 ${revision} ${repair ? '복구' : '저장'}를 확인했어요.`);
     }), invalidate);
@@ -223,7 +223,7 @@ export default function SyncPanel({ problemSave, children }) {
   </Login>;
   const open = () => { if (!problemSave.isPending()) dialog.current?.showModal(); };
   const ready = synced || verified.current;
-  const issue = ["충돌 · 비교 필요", "동기화 재시도", "연결 오류"].includes(auto);
+  const issue = ["로컬 백업", "충돌 · 비교 필요", "동기화 재시도", "연결 오류"].includes(auto);
   return <>
     {ready && <dialog ref={profile} className="logout-panel" aria-label="계정 설정"
       onCancel={event => { if (working.current) event.preventDefault(); }}>
@@ -231,6 +231,7 @@ export default function SyncPanel({ problemSave, children }) {
         onClick={() => profile.current.close()}>×</button>
       {error && <p role="alert">{error}</p>}
       <div ref={setLogoSlot} />
+      {backups.length > 0 && <button type="button" className="sync-access" onClick={() => { profile.current.close(); open(); }}>계정 관리 및 동기화</button>}
       <button type="button" className="logout-action" disabled={busy} onClick={signOut}>로그아웃</button>
     </dialog>}
     {ready ? <AccountContext.Provider value={() => {

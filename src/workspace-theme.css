@@ -135,7 +135,7 @@ body:has(.lean-workspace){background:#f2f3f5;color:#18191d}
 .workspace-header .brand:has(.custom-logo) { padding: 0; background: transparent; }
 .workspace-header .custom-logo { width: 44px; height: 44px; object-fit: contain; }
 .logo-settings { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
-.logout-panel .logo-settings button {
+.logout-panel .sync-access, .logout-panel .logo-settings button {
   background: #eef3fc; color: #204883; font-weight: 600; border-radius: 22px;
   padding: 0 15px; margin: 0; min-height: 44px;
 }
@@ -181,3 +181,5 @@ body:has(.lean-workspace){background:#f2f3f5;color:#18191d}
 }
 .calendar-number > .text-rotate { display: grid; }
 .calendar-number .text-rotate > .text-rotate { grid-area: 1 / 1; justify-content: center; }
+
+.logout-panel .sync-access { margin: 16px 0 0 auto; }

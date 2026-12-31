@@ -37,9 +37,9 @@ export const withUnchangedLocal = (guard, run) => workspaceLock(async () => {
   return run();
 });
 
-function activate(id, backups) {
+function activate(id, backups, restored = false) {
   assertActive();
-  localStorage.setItem(pointerKey, JSON.stringify({id, backups, epoch:crypto.randomUUID()}));
+  localStorage.setItem(pointerKey, JSON.stringify({id, backups, epoch:crypto.randomUUID(), ...(restored && {restored:true})}));
 }
 const backup = id => ({id, at:new Date().toISOString()});
 
@@ -72,5 +72,12 @@ export const importLocal = (data, expected, {verifyRemote, afterActivate} = {}) 
 export const restoreLocal = id => workspaceLock(() => {
   const current = registry();
   if (!current.backups.some(b => b.id === id)) throw new Error('백업이 없어요.');
-  activate(id, [backup(current.id), ...current.backups.filter(b => b.id !== id)]);
+  activate(id, [backup(current.id), ...current.backups.filter(b => b.id !== id)], true);
 });
+
+export function finishRestore() {
+  const current = registry();
+  if (!current.restored) return;
+  activate(current.id, current.backups);
+  location.reload();
+}

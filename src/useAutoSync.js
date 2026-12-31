@@ -14,17 +14,7 @@ import {
   syncStatus,
 } from "./syncProtocol.js";
 import { loginStorage } from "./Login.jsx";
-import { defaultState } from "./quotes.js";
-
-// A new browser gets a random sample quote even before its first login.
-function untouched({ records, quotes, ids, study, catalog }) {
-  if (catalog != null || records !== null || ids.length || (study && study !== "{}")) return false;
-  const q = JSON.parse(quotes) ?? defaultState();
-  return (
-    JSON.stringify(q.quotes) === JSON.stringify(defaultState().quotes) &&
-    !Object.values(q.days).some((day) => day.completed)
-  );
-}
+import {baseline, mergeSnapshots} from "./syncMerge.js";
 
 export function useAutoSync({
   config,
@@ -91,6 +81,13 @@ export function useAutoSync({
     }
     const supabase = client.current;
     const api = createSyncRemote(supabase);
+    const cacheKey = config.url + "/" + owner;
+    // Explicitly opened backups stay isolated until the user chooses a copy.
+    if (registry().restored) {
+      setOpened(owner);
+      status("로컬 백업");
+      return;
+    }
     let stopped = false,
       running = false,
       timer,
@@ -152,24 +149,41 @@ export function useAutoSync({
         const cloud = await api.read(owner);
         await verify();
         const remoteHash = await digest(cloud.payload);
-        let mode = syncStatus(
+        const mode = syncStatus(
           base,
           { revision: cloud.revision, payload: remoteHash },
           hash,
         );
-        if (!base && mode === "conflict" && untouched(guard)) mode = "cloud";
-        if (mode === "conflict" || (mode === "empty" && base)) {
+        if (mode === "empty" && base) {
+          // A previously populated server was reset. Open the verified device
+          // copy, but do not silently republish data that may have been deleted.
+          if (base.revision > 0 && /^[a-f0-9]{64}$/.test(base.payload)) setOpened(owner);
           retry = Date.now() + 60000;
           status("충돌 · 비교 필요");
           return;
         }
-        if (mode === "cloud") {
+        if (mode === "cloud" || mode === "conflict") {
           if (editing()) {
             retry = Date.now() + 10000;
             status("편집 종료 후 반영");
             return;
           }
-          await importLocal(decodeSnapshot(cloud.payload), guard, {
+          let incoming = cloud.payload;
+          let revision = cloud.revision;
+          if (mode === "conflict" && base && base.revision < revision) {
+            let common = await baseline(cacheKey).catch(() => null);
+            if (!common || await digest(common) !== base.payload) {
+              // Older clients only stored a hash. Try the server's previous revision.
+              common = await api.previous(owner, revision).catch(() => null);
+            }
+            if (common && await digest(common) === base.payload) {
+              incoming = mergeSnapshots(common, payload, cloud.payload);
+            }
+          }
+          const incomingHash = await digest(incoming);
+          await verify();
+          if (editing()) return;
+          await importLocal(decodeSnapshot(incoming), guard, {
             async verifyRemote() {
               const current = await api.read(owner);
               await verify();
@@ -179,10 +193,18 @@ export function useAutoSync({
                 current.payload !== cloud.payload
               )
                 throw Error();
+              // Stage and validate the new device copy before publishing a merge.
+              if (incoming !== cloud.payload) {
+                revision = await api.write(owner, cloud.revision, incoming);
+                if (revision !== cloud.revision + 1) throw Error();
+                const saved = await api.read(owner);
+                await verify();
+                if (editing() || saved.revision !== revision || saved.payload !== incoming) throw Error();
+              }
             },
-            afterActivate: (id) =>
-              remember(owner, id, cloud.revision, remoteHash),
+            afterActivate: (id) => remember(owner, id, revision, incomingHash),
           });
+          await baseline(cacheKey, incoming).catch(() => {});
           location.reload();
           return;
         }
@@ -201,6 +223,7 @@ export function useAutoSync({
         });
         if (stopped) return;
         setOpened(owner);
+        void baseline(cacheKey, payload).catch(() => {});
         last = stamp;
         checking = Date.now() + 15000;
         status("동기화 완료");
