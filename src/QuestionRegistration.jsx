@@ -31,7 +31,7 @@ export const registrationCss = mathCss + paperCss + cropCss + viewerCss + `
 @media print{details.source-photo{display:none}article{break-inside:avoid}}
 `;
 
-export default function QuestionRegistration({input, blocked, draft, change, original, setPhoto, convert, save, questions = []}) {
+export default function QuestionRegistration({input, blocked, draft, change, original, setPhoto, convert, save, recovering, questions = []}) {
   const [editing, edit] = useState(!draft.photo && !draft.prompt);
   const [cropping, crop] = useState(false);
   const {photo,prompt} = draft;
@@ -81,7 +81,7 @@ export default function QuestionRegistration({input, blocked, draft, change, ori
         {cropping ? <QuestionCrop photo={photo} onCrop={url=>setPhoto(url,original)}/> :
           <><PhotoViewer photo={photo}/>
           {!blocked && <button className="main convert" onClick={()=>convert(()=>edit(false))}>
-            {hasQuestion ? "다시 변환" : "AI 문항 변환"}
+            {recovering ? "결과 다시 받기" : hasQuestion ? "다시 변환" : "AI 문항 변환"}
           </button>}</>}
       </div>}
       <div className="card">

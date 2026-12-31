@@ -218,11 +218,8 @@ createRoot(document.querySelector('section')).render(<Archive client={client} ow
   assert.deepEqual(await status(), [7, 1, 0]);
   await f.locator(".sq-pick").nth(1).click();
   await btn("AI 문항 변환").click();
-  await wait(2);
-  assert.equal(await stopped.count(), 6);
-  assert.deepEqual(await status(), [8, 1, 0]);
-  await btn("이어서 변환").click();
   await wait(8);
+  assert.equal(await stopped.count(), 0);
   assert.deepEqual(await status(), [14, 1, 0]);
   assert.equal(await f.locator(".sq-pick small[data-state=failed]").count(), 0);
   console.log("PASS");

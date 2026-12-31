@@ -72,7 +72,7 @@ test("failure preserves the exception and advances to the next job", async () =>
   assert.equal(events.at(-3)[2], error);
 });
 
-test("a shared failure stops waiting scans until an explicit resume", async () => {
+test("the failed photo alone can unlock the rest after a confirmed conversion", async () => {
   const { queue, events, starts } = fixture();
   const a = deferred(), b = deferred(), c = deferred();
   const error = Object.assign(new Error("server setup required"), { pauseQueue: true });
@@ -83,9 +83,9 @@ test("a shared failure stops waiting scans until an explicit resume", async () =
   queue.add(3, c);
   assert.deepEqual(starts, [1]);
   assert.deepEqual(events.slice(-3), [
-    [2, "paused"],
+    [2, "paused", 1],
     [1, "failed", error],
-    [3, "paused"],
+    [3, "paused", 1],
   ]);
   const failedRetry = deferred();
   const failedRetryResult = queue.retry(1, failedRetry);
@@ -94,14 +94,42 @@ test("a shared failure stops waiting scans until an explicit resume", async () =
   const retry = deferred();
   const retryResult = queue.retry(1, retry);
   assert.equal(queue.retry(3, c), false);
-  retry.resolve(1);
+  retry.resolve({ status: "ready" });
   assert.equal(await retryResult, true);
-  assert.deepEqual(starts, [1, 1, 1]);
-  queue.resume();
+  assert.deepEqual(starts, [1, 1, 1, 2]);
   b.resolve(2);
   c.resolve(3);
   await tick();
   assert.deepEqual(starts, [1, 1, 1, 2, 3]);
+});
+
+test("manual pause wins even if the active request fails and is retried", async () => {
+  const { queue, starts } = fixture();
+  const first = deferred(), next = deferred();
+  queue.add(1, first);
+  queue.add(2, next);
+  queue.pause();
+  first.reject(Object.assign(Error("offline"), { pauseQueue: true }));
+  await tick();
+  await queue.retry(1, { promise: Promise.resolve({ status: "ready" }) });
+  assert.deepEqual(starts, [1, 1]);
+  queue.resume();
+  assert.deepEqual(starts, [1, 1, 2]);
+  next.resolve();
+});
+
+test("restored hold requires a usable result for the same photo", async () => {
+  const { queue, starts } = fixture();
+  const next = deferred();
+  queue.pause(1);
+  queue.add(2, next);
+  await queue.retry(3, { promise: Promise.resolve({ status: "ready" }) });
+  await queue.retry(1, { promise: Promise.resolve({ status: "failed" }) });
+  await queue.retry(1, { promise: Promise.resolve({ duplicate: true }) });
+  assert.deepEqual(starts, [3, 1, 1]);
+  await queue.retry(1, { promise: Promise.resolve({ status: "ready" }) });
+  assert.deepEqual(starts, [3, 1, 1, 1, 2]);
+  next.resolve();
 });
 
 test("a shared failure with no waiting scans does not leave an invisible pause", async () => {

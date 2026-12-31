@@ -2,6 +2,7 @@ export function canRetryScan(item) {
   const { draft } = item;
   return Boolean(
     item.status === "failed" &&
+    !item.ticket &&
     draft?.photo &&
     draft.photo !== item.failedPhoto &&
     !item.edited &&
@@ -18,6 +19,9 @@ export function createScanQueue({ process, update }) {
   const pending = new Map();
   let active = null;
   let paused = false;
+  // Only a successful retry of this specific photo may release an error hold.
+  // A manual pause (including an older snapshot without a cause) has no ID.
+  let pausedBy = null;
   let disposed = false;
 
   async function start(id, job) {
@@ -31,11 +35,13 @@ export function createScanQueue({ process, update }) {
     } catch (error) {
       status = "failed";
       result = error;
-      if (error?.pauseQueue === true && pending.size) setPaused(true);
+      if (error?.pauseQueue === true && pending.size && !paused) setPaused(true, id);
     }
     active = null;
     if (disposed) return false;
     update(id, status, result);
+    if (paused && pausedBy === id && status === "ready" && result?.status === "ready")
+      setPaused(false);
     drain();
     return !(status === "failed" && result?.pauseQueue === true);
   }
@@ -47,14 +53,20 @@ export function createScanQueue({ process, update }) {
     void start(id, job);
   }
 
-  function setPaused(value) {
-    if (disposed || paused === value) return;
+  function setPaused(value, cause = null) {
+    if (disposed || (paused === value && pausedBy === cause)) return;
     paused = value;
+    pausedBy = cause;
     for (const id of [...pending.keys()]) {
       if (disposed || paused !== value) return;
-      if (pending.has(id)) update(id, value ? "paused" : "waiting");
+      if (pending.has(id)) notifyPending(id);
     }
     if (!paused) drain();
+  }
+
+  function notifyPending(id) {
+    if (paused && pausedBy != null) update(id, "paused", pausedBy);
+    else update(id, paused ? "paused" : "waiting");
   }
 
   return {
@@ -62,17 +74,17 @@ export function createScanQueue({ process, update }) {
       if (disposed || pending.has(id) || (active && active.id === id))
         return false;
       pending.set(id, job);
-      update(id, paused ? "paused" : "waiting");
+      notifyPending(id);
       drain();
       return true;
     },
     retry(id, job) {
       if (disposed || active || pending.has(id)) return false;
-      // A manual retry runs only this photo, even if the queue is paused.
+      // Run this photo first without lifting the hold while it is in flight.
       return start(id, job);
     },
-    pause() {
-      setPaused(true);
+    pause(cause = null) {
+      setPaused(true, cause);
     },
     resume() {
       setPaused(false);

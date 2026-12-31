@@ -38,6 +38,7 @@ async function invoke(
   agent: "ok" | "failure" | "missing-key" | "configured" | "model-read" | "wrong-project" | "no-template" = "ok",
   images: string[] = task === "scan" ? [image] : [],
   progress: boolean | { ticket: string; owner?: string } = false,
+  fault?: (path: string) => Response | undefined,
 ) {
   const resume = typeof progress === "object" ? progress : null;
   const owner = resume?.owner ?? "tester";
@@ -80,6 +81,8 @@ async function invoke(
       ) {
         equal(req.headers.get("authorization"), "Bearer agent-test-key");
         equal(req.headers.get("openai-beta"), "agents=v1");
+        const injected = fault?.(url.pathname);
+        if (injected) return injected;
         switch (url.pathname) {
           case "/v1/agents":
             return Response.json({
@@ -522,4 +525,79 @@ Deno.test("model read denial directs the key owner to List models and stops the 
   equal(body.pauseQueue, true);
   equal(body.error.includes("List models"), true);
   equal(sessions.length, 1);
+});
+
+Deno.test("transient result lookup failure offers resume without creating another session", async () => {
+  const { body, sessions } = await invoke("scan", "admin", outputs.scan, "ok", [image], true,
+    (path) => path.endsWith("/items") ? new Response(null, { status: 503 }) : undefined);
+  equal(body.at(-1).canResume, true);
+  equal(body.at(-1).pauseQueue, true);
+  equal(sessions.length, 1);
+});
+
+Deno.test("truncated provider payload only allows a read retry for a known session", async () => {
+  for (const at of ["/turns", "/items", "/v1/agents/sessions"]) {
+    const { body, calls } = await invoke("scan", "admin", outputs.scan, "ok", [image], true,
+      (path) => path.endsWith(at) ? new Response('{"data":[') : undefined);
+    equal(body.at(-1).canResume === true, at !== "/v1/agents/sessions");
+    equal(body.at(-1).pauseQueue, true);
+    equal(calls.filter(path => path === "/v1/agents/sessions").length, 1);
+  }
+});
+
+Deno.test("access and rate limits preserve proof for manual lookup only after dispatch", async () => {
+  for (const status of [401, 403, 429]) {
+    for (const at of ["/items", "/v1/agents/sessions"]) {
+      const { body } = await invoke("scan", "admin", outputs.scan, "ok", [image], true,
+        (path) => path.endsWith(at) ? Response.json({ error: { code: "rate_limit_exceeded" } }, { status }) : undefined);
+      equal(body.at(-1).canResume === true, false);
+      equal(body.at(-1).keepTicket === true, at === "/items");
+      equal(body.at(-1).pauseQueue, true);
+    }
+  }
+});
+
+Deno.test("creation failure never offers resume", async () => {
+  const { body } = await invoke("scan", "admin", outputs.scan, "ok", [image], true,
+    (path) => path === "/v1/agents/sessions" ? new Response(null, { status: 503 }) : undefined);
+  equal(body.at(-1).canResume === true, false);
+});
+
+Deno.test("lookup connection failure can resume but a creation connection failure cannot", async () => {
+  for (const pathToFail of ["/items", "/v1/agents/sessions"]) {
+    const { body } = await invoke("scan", "admin", outputs.scan, "ok", [image], true, (path) => {
+      if (path.endsWith(pathToFail)) throw new TypeError("simulated connection failure");
+      return undefined;
+    });
+    equal(body.at(-1).canResume === true, pathToFail === "/items");
+  }
+});
+
+Deno.test("resumed waiting turn checks session failure and budget immediately", async () => {
+  const original = await invoke("scan", "admin", outputs.scan, "ok", [image], true);
+  for (const status of ["failed", "budget_reached", "requires_action"]) {
+    const { body, sessions, calls } = await invoke("scan", "admin", outputs.scan, "ok", [],
+      { ticket: original.body[1].ticket }, (path) => {
+        if (path.endsWith("/turns")) return Response.json({ data: [{ id: "turn_test", status: "waiting" }] });
+        if (path.endsWith("/sess_test")) return Response.json({ id: "sess_test", status });
+        return undefined;
+      });
+    equal(sessions.length, 0);
+    equal(calls.includes("/v1/agents/sessions/sess_test"), true);
+    equal(body.at(-1).canResume === true, false);
+    equal(body.at(-1).keepTicket === true, false);
+    equal(body.at(-1).pauseQueue, true);
+    equal(typeof body.at(-1).error, "string");
+  }
+});
+
+Deno.test("rate limits and exhausted quota have distinct messages", async () => {
+  const messages = [];
+  for (const code of ["rate_limit_exceeded", "insufficient_quota"]) {
+    const { body } = await invoke("scan", "admin", outputs.scan, "ok", [image], true,
+      (path) => path.endsWith("/items") ? Response.json({ error: { code } }, { status: 429 }) : undefined);
+    messages.push(body.at(-1).error);
+    equal(body.at(-1).canResume === true, false);
+  }
+  equal(messages[0] !== messages[1], true);
 });

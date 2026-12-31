@@ -72,10 +72,13 @@ window.saved=[];window.calls=Number(sessionStorage.getItem("calls")||0);window.a
 const client={functions:{invoke:async(name,opts)=>{const i=++window.calls;
 if (opts.body.data.progress) {
   window.requests ||= [];window.requests.push(opts.body);
+  if (window.authFailure) return {error:{context:Response.json({},{status:401})}};
   const stream=new ReadableStream({start(c){
    window.feed = (e) => {const bytes=new TextEncoder().encode('data: '+JSON.stringify(e)+String.fromCharCode(10,10));c.enqueue(bytes.slice(0,7));c.enqueue(bytes.slice(7))};
    window.end=()=>c.close();
-   window.feed({progress:40});window.feed({progress:55,ticket:'signed'});window.feed({progress:70});
+   if(!opts.body.data.resume){
+     window.feed({progress:40});window.feed({progress:55,ticket:'signed'});window.feed({progress:70});
+   }
   }});
   return {data:new Response(stream,{headers:{"Content-Type":"text/event-stream"}})}
 }
@@ -235,6 +238,55 @@ createRoot(document.querySelector('section')).render(<Archive client={client} ow
   await check(46);
   await shot("중지");
   assert.equal(await p.evaluate(() => window.requests.length), 5);
+
+  // Only a lookup is safe when polling failed after a session was created.
+  await btn("실패 1개 다시 변환").click();
+  await p.waitForFunction(() => window.requests.length === 6);
+  await p.evaluate(() => {
+    window.feed({ error: "결과 조회 지연", pauseQueue: true, canResume: true });
+    window.end();
+  });
+  await p.waitForFunction(() => window.requests.length === 7);
+  const lookup = {task:"scan",data:{progress:true,resume:true,ticket:"signed"},images:[]};
+  assert.deepEqual(await p.evaluate(() => window.requests.at(-1)), lookup);
+  await p.evaluate(() => window.end());
+  await f.locator(".sq-pick small[data-state=failed]").waitFor();
+  await f.locator(".sq-pick").nth(3).click();
+  const topic = f.getByLabel("단원", { exact: true });
+  await topic.fill("직접 입력한 단원");
+  await btn("결과 다시 받기").click();
+  await p.waitForFunction(() => window.requests.length === 8);
+  assert.deepEqual(await p.evaluate(() => window.requests.at(-1)), lookup);
+  await finish();
+  await p.waitForFunction(() => window.requests.length === 9);
+  assert.equal(await topic.inputValue(), "직접 입력한 단원");
+  await btn("대기 중지").click();
+  await f.locator(".sq-pick small[data-state=paused]").nth(2).waitFor();
+  // Wait for a committed draft, then simulate a page being discarded by iPadOS.
+  await p.waitForFunction(async () => {
+    const db = await new Promise(resolve => {
+      const r = indexedDB.open("lean-scan-drafts");
+      r.onsuccess = () => resolve(r.result);
+    });
+    const rows = await new Promise(resolve => {
+      const r = db.transaction("queues").objectStore("queues").getAll();
+      r.onsuccess = () => resolve(r.result);
+    });
+    db.close();
+    const items = rows[0].snapshot.items;
+    return items[4].ticket === "signed" && items[5].status === "paused";
+  });
+  await reopen();
+  await p.waitForFunction(() => window.requests?.length === 1);
+  assert.deepEqual(await p.evaluate(() => window.requests[0]), lookup);
+  await finish();
+  await wait(5);
+  assert.equal(await f.locator(".sq-pick small[data-state=paused]").count(),3);
+  await p.evaluate(() => { window.authFailure = true; });
+  await btn("이어서 변환").click();
+  await f.locator(".sq-pick small[data-state=paused]").nth(1).waitFor();
+  assert.equal(await p.evaluate(() => window.requests.length), 2);
+  assert.equal(await f.locator(".sq-pick small[data-state=failed]").count(), 1);
   console.log("PASS", ipad ? "WebKit" : "Chrome");
 } finally {
   await b.close();

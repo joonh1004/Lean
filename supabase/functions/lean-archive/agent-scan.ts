@@ -23,7 +23,11 @@ type Message = {
 };
 
 export class AgentError extends Error {
-  constructor(message: string, readonly pauseQueue = false) { super(message); }
+  constructor(
+    message: string,
+    readonly pauseQueue = false,
+    readonly recovery: "none" | "auto" | "manual" = "none",
+  ) { super(message); }
 }
 const invalid = "에이전트 응답을 확인할 수 없어요.";
 const base = "https://api.openai.com/v1/agents";
@@ -70,7 +74,7 @@ function checkSession(session: Session) {
     throw new AgentError("에이전트 세션 지출 한도에 도달했어요.", true);
   }
   if (session.status === "requires_action") {
-    throw new AgentError("에이전트가 도구 승인을 기다리고 있어요.");
+    throw new AgentError("에이전트가 도구 승인을 기다리고 있어요.", true);
   }
   if (session.status === "failed") {
     throw new AgentError("에이전트 환경 실행에 실패했어요.", true);
@@ -88,40 +92,58 @@ export async function runArchiveAgent(
   };
 
   let stage = "구성 조회";
+  let activeSession = Boolean(resumeSessionId);
+  function temporaryLookupError() {
+    return new AgentError("에이전트 조회가 일시적으로 중단됐어요.", true, "auto");
+  }
   async function request<T>(path: string, body?: unknown): Promise<T> {
-    const response = await fetch(base + path, {
-      headers,
-      signal: timeout,
-      method: body ? "POST" : "GET",
-      body: body ? JSON.stringify(body) : undefined,
-    });
-    if (!response.ok) {
-      const error = await response.json().catch(() => null);
-      const code = error?.error?.code;
-      const hints = [401, 403].includes(response.status) ? permissionHints(error?.error?.message) : [];
+    const lookup = !body && activeSession && path.startsWith("/sessions/");
+    const manual = lookup ? "manual" : "none";
+    let response: Response;
+    try {
+      response = await fetch(base + path, {
+        headers,
+        signal: timeout,
+        method: body ? "POST" : "GET",
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      if (response.ok) return await response.json();
+    } catch (error) {
       console.warn("lean_agent_error", JSON.stringify({
-        task, stage, status: response.status,
-        operation: body ? "create" : path.startsWith("/sessions/") ? "poll" : path.split("?")[0] || "agents",
-        hints,
-        code: typeof code === "string" && /^[a-z_]{1,64}$/.test(code) ? code : null,
-        requestId: response.headers.get("x-request-id"),
+        task, stage, reason: timeout.aborted ? "timeout" : error instanceof SyntaxError ? "invalid_response" : "connection",
       }));
-      if (response.status === 403 && (hints.join(" ").includes("model read access") || hints.includes("api.model.read"))) {
-        throw new AgentError("모델 접근이 거절됐어요. 키의 List models 권한과 프로젝트의 모델 설정을 확인해 주세요.", true);
-      }
+      if (lookup) throw temporaryLookupError();
+      if (timeout.aborted) throw error;
+      throw new AgentError(body
+        ? "세션 생성 결과를 받지 못했어요. 다시 변환하면 비용이 발생할 수 있어요."
+        : "에이전트 연결을 확인해 주세요.", true);
+    }
+    const error = await response.json().catch(() => null);
+    const code = error?.error?.code;
+    const hints = response.status === 403 ? permissionHints(error?.error?.message) : [];
+    const modelDenied = hints.join(" ").includes("model read access") || hints.includes("api.model.read");
+    console.warn("lean_agent_error", JSON.stringify({
+      task, stage, status: response.status,
+      reason: modelDenied ? "model_read" : response.status >= 500 ? "provider_unavailable" :
+        response.status === 429 ? (code === "rate_limit_exceeded" ? "rate_limit" : "quota") :
+        response.status === 401 || response.status === 403 ? "permission" : "http_error",
+    }));
+    if (lookup && (response.status >= 500 || response.status === 408)) throw temporaryLookupError();
+    if (modelDenied) {
+      throw new AgentError("모델 접근이 거절됐어요. 키의 List models 권한과 프로젝트의 모델 설정을 확인해 주세요.", true, manual);
     }
     if (response.status === 429) {
+      if (code === "rate_limit_exceeded") {
+        throw new AgentError("에이전트 요청 속도 한도에 도달했어요.", true, manual);
+      }
       throw new AgentError(
-        "에이전트 키의 사용량과 지출 한도를 확인해 주세요.", true,
+        "에이전트 키의 사용량과 지출 한도를 확인해 주세요.", true, manual,
       );
     }
     if (response.status === 401 || response.status === 403) {
-      throw new AgentError(stage + " 실패 · 에이전트 키와 프로젝트 권한을 확인해 주세요.", true);
+      throw new AgentError(stage + " 실패 · 에이전트 키와 프로젝트 권한을 확인해 주세요.", true, manual);
     }
-    if (!response.ok) {
-      throw new AgentError("에이전트 " + stage + " 실패 (" + response.status + ").", response.status >= 500 || stage === "구성 조회" || stage === "세션 생성" || response.status === 404);
-    }
-    return await response.json();
+    throw new AgentError("에이전트 " + stage + " 실패 (" + response.status + ").", true);
   }
 
   async function lookup(path: string, name: string, override: string) {
@@ -180,12 +202,13 @@ export async function runArchiveAgent(
     checkSession(session);
     if (!session.id) throw new AgentError(invalid);
     if (!resumeSessionId) await onSession?.(session.id);
+    activeSession = true;
     if (session.status === "running") progress?.(70);
     stage = "실행 확인";
     const path = "/sessions/" + encodeURIComponent(session.id);
     for (let poll = 0; !timeout.aborted; poll++) {
       if (poll > 0) await new Promise((resolve) => setTimeout(resolve, 1500));
-      if (!resumeSessionId && poll % 4 === 3) checkSession(await request<Session>(path));
+      if (poll % 4 === 3) checkSession(await request<Session>(path));
       const turns = await request<Page<Turn>>(
         path + "/turns?order=desc&limit=20",
       );
@@ -195,11 +218,11 @@ export async function runArchiveAgent(
         continue;
       }
       if (turn.status === "waiting") {
-        if (!resumeSessionId) checkSession(await request<Session>(path));
+        checkSession(await request<Session>(path));
         continue;
       }
       if (turn.status !== "completed" || !turn.id) {
-        throw new AgentError("에이전트가 요청을 완료하지 못했어요.");
+        throw new AgentError("에이전트가 요청을 완료하지 못했어요.", true);
       }
       progress?.(85);
       stage = "결과 조회";
@@ -229,12 +252,13 @@ export async function runArchiveAgent(
       }
       return parsed;
     }
-    throw new AgentError("에이전트 " + stage + " 시간이 초과됐어요.", true);
+    throw temporaryLookupError();
   } catch (error) {
+    if (error instanceof AgentError) throw error;
     if (timeout.aborted) {
+      if (activeSession) throw temporaryLookupError();
       throw new AgentError("에이전트 " + stage + " 시간이 초과됐어요.", true);
     }
-    if (error instanceof AgentError) throw error;
     if (error instanceof TypeError) throw new AgentError("에이전트 연결을 확인해 주세요.", true);
     throw new AgentError(invalid);
   }

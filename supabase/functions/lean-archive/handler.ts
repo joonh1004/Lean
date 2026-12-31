@@ -36,7 +36,11 @@ function streamScan(run: (progress: ScanProgress) => Promise<Record<string, unkn
       }).then(
         (result) => emit(result ? { result } : { error: invalidScan, pauseQueue: false }),
         (error) => emit(error instanceof AgentError
-          ? { error: error.message, pauseQueue: error.pauseQueue }
+          ? {
+            error: error.message, pauseQueue: error.pauseQueue,
+            ...(error.recovery === "auto" ? { canResume: true } : {}),
+            ...(error.recovery === "manual" ? { keepTicket: true } : {}),
+          }
           : { error: unavailable, pauseQueue: false }),
       ).finally(() => {
         clearInterval(heartbeat);

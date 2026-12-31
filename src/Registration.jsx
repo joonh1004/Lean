@@ -175,9 +175,9 @@ export default function Registration({
         const sameDraft = rows.current.some(
           (x) => x.id !== id && x.converted && x.draft.photo === photo,
         );
-        if (await seen.saved(hash))
+        if (!row.ticket && await seen.saved(hash))
           return { duplicate: true, archived: true, previous: job.previous };
-        if (job.group.has(hash) || sameDraft)
+        if (!row.ticket && (job.group.has(hash) || sameDraft))
           return { duplicate: true, previous: job.previous };
         if (!live) return;
         if (!job.auto) return { status: "manual" };
@@ -187,13 +187,16 @@ export default function Registration({
         if (!(await checkpoint()) || !live)
           throw Object.assign(Error("임시 저장 후 다시 시도해 주세요."), {
             pauseQueue: true,
+            keepTicket: Boolean(row.ticket),
           });
-        progress(30);
-        const result = await ai("scan", {
-          subject: row.draft.subject,
-        }, [
-          photo,
-        ], progress);
+        progress(row.ticket ? 55 : 30);
+        const result = await ai("scan", { subject: row.draft.subject }, [photo], progress, {
+          ticket: row.ticket,
+          onTicket(ticket) {
+            // Persist only with this owner's local draft, never in a saved question.
+            if (live) patch(id, { ticket });
+          },
+        });
         if (!live) return;
         if (!result?.prompt?.trim()) {
           if (row.converted) throw Error("수정 결과를 읽을 수 없어요. 기존 추출본을 유지했어요.");
@@ -229,7 +232,7 @@ export default function Registration({
         return {
           status: "ready",
           converted,
-          draft: { ...find(id).draft, photo, ...converted },
+          draft: { ...find(id).draft, photo, ...converted, ...row.ticketEdits },
           revision: find(id).revision + 1,
         };
       },
@@ -251,15 +254,17 @@ export default function Registration({
             return;
           }
           if (value.status === "ready") setMeter({ id, percent:100, at:Date.now() });
-          patch(id, { job: null, dispatched: false, error: "", ...value });
+          patch(id, { job: null, ticket: null, ticketEdits: null, dispatched: false, error: "", ...value });
         } else if (status === "failed")
           patch(id, {
             status,
             job: null,
             dispatched: false,
+            ticket: value?.keepTicket ? find(id).ticket : null,
+            ticketEdits: value?.keepTicket ? find(id).ticketEdits : null,
             error: value?.message || "사진 변환 실패",
           });
-        else patch(id, { status, error: "" });
+        else patch(id, { status, pausedBy: status === "paused" ? value ?? null : null, error: "" });
       },
     });
     pending.current = worker;
@@ -268,6 +273,7 @@ export default function Registration({
         if (!live) return;
         const legacy = snapshot?.items?.some((row) => row.status === "skipped");
         if (snapshot?.items?.length) {
+          let interruptedId;
           const restored = snapshot.items
             .filter(
               (row) =>
@@ -278,15 +284,23 @@ export default function Registration({
               if (row.job?.correction && !row.dispatched) {
                 return { ...row, job: null, status: row.converted ? "ready" : "manual" };
               }
-              if (row.dispatched)
+              if (row.dispatched && row.ticket && row.draft.photo)
+                return {
+                  ...row,
+                  job: { photo: row.draft.photo, auto: true, group: row.job?.group ?? new Set() },
+                };
+              if (row.dispatched) {
+                interruptedId = row.id;
                 return {
                   ...row,
                   job: null,
+                  ticket: null,
                   dispatched: false,
                   status: "failed",
                   error:
                     "변환 도중 중단됐어요. 다시 변환하면 비용이 발생할 수 있어요.",
                 };
+              }
               return row;
             });
           if (restored.length) {
@@ -297,7 +311,7 @@ export default function Registration({
                 ? snapshot.selected
                 : restored[0].id,
             );
-            restore.current = restored;
+            restore.current = { items: restored, interruptedId };
           }
         }
         persist.current = checkpoint;
@@ -321,11 +335,17 @@ export default function Registration({
 
   useEffect(() => {
     if (!active || !loaded || !restore.current) return;
-    const restored = restore.current;
+    const { items: restored, interruptedId } = restore.current;
     restore.current = null;
-    if (restored.some((x) => x.status === "paused")) pending.current.pause();
+    const held = restored.find(x => x.status === "paused");
+    if (held) pending.current.pause(held.pausedBy);
+    else if (interruptedId && restored.some(x => x.job)) pending.current.pause(interruptedId);
+    // A reload can only look up the already-dispatched photo. Do this first
+    // even when the user paused the remaining photos while it was running.
+    const inFlight = restored.find(x => x.dispatched && x.ticket && x.job);
+    if (inFlight) void pending.current.retry(inFlight.id, inFlight.job);
     for (const row of restored)
-      if (row.job) pending.current.add(row.id, row.job);
+      if (row.job && !row.dispatched) pending.current.add(row.id, row.job);
   }, [active, loaded]);
 
   function enqueue(id, job) {
@@ -449,6 +469,8 @@ export default function Registration({
     patch(current.id, {
       draft,
       original,
+      ticket: null,
+      ticketEdits: null,
       converted: null,
       revision: current.revision + 1,
       status: "manual",
@@ -515,14 +537,22 @@ export default function Registration({
         notify("보관함 저장 완료 · PNG 저장 실패 " + pngFailures + "건");
     });
   }
-  const changed = (draft) =>
+  const changed = (draft) => {
+    // Receiving an existing result must not undo edits made while offline.
+    const ticketEdits = current.ticket ? { ...current.ticketEdits } : null;
+    if (ticketEdits) {
+      for (const field of ["prompt", "topic", "answer"])
+        if (draft[field] !== current.draft[field]) ticketEdits[field] = draft[field];
+    }
     patch(current.id, {
       draft,
+      ticketEdits,
       edited: true,
       ...(draft.prompt !== current.draft.prompt
         ? { status: "ready", error: "" }
         : {}),
     });
+  };
   const input = (ref, replace) => (
     <input
       ref={ref}
@@ -596,6 +626,7 @@ export default function Registration({
           draft={current.draft}
           change={changed}
           original={current.original}
+          recovering={Boolean(current.ticket)}
           setPhoto={setPhoto}
           convert={() => convert()}
           save={() => store([current])}
