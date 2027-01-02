@@ -88,6 +88,70 @@
   font-size: 24px;
   margin: 24px 0;
 }
+/* Only the active touch gate follows the keyboard. A long quote and the
+   typing area scroll independently without pushing Start off the screen. */
+@media screen {
+  html:has(.quote-stage[data-quote-viewport]),
+  body:has(.quote-stage[data-quote-viewport]) {
+    overflow: hidden;
+    overscroll-behavior-y: none;
+  }
+  .quote-stage[data-quote-viewport] {
+    position: fixed;
+    inset-inline: 0;
+    top: var(--quote-top);
+    height: var(--quote-height);
+    min-height: 0;
+    grid-template-rows: minmax(0,1fr);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .quote-stage[data-quote-viewport] .quote-panel {
+    display: grid;
+    grid-template-columns: minmax(0,1fr);
+    grid-template-rows: auto minmax(0,1fr) auto;
+    max-height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .quote-stage[data-quote-viewport] blockquote {
+    min-height: 1.65em;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .quote-stage[data-quote-viewport] form { grid-area: 3 / 1; }
+  .quote-stage[data-quote-viewport] .manage-quotes { grid-area: 4 / 1; }
+  .quote-stage[data-quote-viewport] textarea {
+    resize: none;
+    height: 112px;
+    overflow-y: auto;
+  }
+  .quote-stage[data-quote-viewport="compact"] {
+    padding: 10px max(14px, env(safe-area-inset-right)) 10px max(14px, env(safe-area-inset-left));
+  }
+  .quote-stage[data-quote-viewport="compact"] .quote-panel {
+    padding: 10px clamp(18px, 4vw, 30px) 16px;
+    border-radius: 22px;
+  }
+  .quote-stage[data-quote-viewport="compact"] :is(blockquote, h1) {
+    margin: 8px 0 16px;
+    font-size: 22px;
+    line-height: 1.5;
+  }
+  .quote-stage[data-quote-viewport="compact"] label { margin-bottom: 7px; }
+  .quote-stage[data-quote-viewport="compact"] textarea {
+    min-height: 0;
+    height: clamp(62px, calc(var(--quote-height) * 0.24), 112px);
+    padding: 10px 14px;
+  }
+  .quote-stage[data-quote-viewport="compact"] .quote-actions { margin-top: 14px; }
+  .quote-stage[data-quote-viewport="compact"] .manage-quotes {
+    grid-area: 3 / 1;
+    justify-self: start;
+    align-self: end;
+    margin: 0;
+  }
+}
 .today-view {
   animation: page-in 160ms ease;
 }

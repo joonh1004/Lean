@@ -142,8 +142,15 @@ export default function DailyEntry({ children, entry, session, pending }) {
     />
   );
 }
+function followsKeyboard() {
+  return window.visualViewport &&
+    (navigator.maxTouchPoints > 0 || window.matchMedia("(any-pointer: coarse)").matches);
+}
 function fitTextarea(element) {
   if (!element) return;
+  // Touch keyboards can pan the page to the caret when a focused textarea
+  // changes height, even if its final height would have been the same.
+  if (followsKeyboard()) return;
   element.style.height = "auto";
   const style = getComputedStyle(element);
   const contentHeight =
@@ -153,11 +160,53 @@ function fitTextarea(element) {
   element.style.height = `${Math.min(240, Math.max(112, contentHeight))}px`;
   element.style.overflowY = contentHeight > 240 ? "auto" : "hidden";
 }
+
+function bindQuoteViewport(stage) {
+  const view = window.visualViewport;
+  if (!followsKeyboard()) return;
+  let frame = 0;
+  function reset() {
+    stage.removeAttribute("data-quote-viewport");
+    stage.style.removeProperty("--quote-height");
+    stage.style.removeProperty("--quote-top");
+  }
+  function measure() {
+    frame = 0;
+    if (Math.abs(view.scale - 1) > 0.01) {
+      reset();
+      return;
+    }
+    const height = Math.floor(view.height);
+    if (height <= 0) return;
+    // The keyboard can move the visible rectangle without a window resize.
+    // A fixed stage only needs the offset within the layout viewport.
+    stage.style.setProperty("--quote-height", height + "px");
+    stage.style.setProperty("--quote-top", Math.max(0, Math.round(view.offsetTop)) + "px");
+    stage.dataset.quoteViewport = height < 590 ? "compact" : "full";
+  }
+  function schedule() {
+    if (!frame) frame = window.requestAnimationFrame(measure);
+  }
+  const events = [
+    [view, "resize"], [view, "scroll"], [window, "resize"], [window, "scroll"],
+    [window, "pageshow"], [stage, "focusin"], [stage, "focusout"],
+  ];
+  for (const [target, type] of events) target.addEventListener(type, schedule);
+  measure();
+  return () => {
+    for (const [target, type] of events) target.removeEventListener(type, schedule);
+    window.cancelAnimationFrame(frame);
+    reset();
+  };
+}
+
 function QuoteGate({
   day, quote, error, onStorageError, onFinish, onAdd, onManage,
 }) {
   const [input, setInput] = useState("");
   const { pending, isPending, run } = usePendingSubmission();
+  const stage = useRef(null);
+  useLayoutEffect(() => bindQuoteViewport(stage.current), []);
   const compositionRef = useRef(false),
     field = useRef(null);
   function updateInput(e) {
@@ -175,14 +224,15 @@ function QuoteGate({
     window.addEventListener("resize", resize);
     return () => window.removeEventListener("resize", resize);
   }, []);
-  useEffect(() => {
+  useLayoutEffect(() => {
+    // Never show the first-quote draft as a completed transcription.
     setInput("");
-    field.current?.focus();
+    field.current?.focus({ preventScroll: true });
   }, [quote]);
   // A final Hangul syllable can stay under composition until the user taps Start.
   const matched = canEnter(input, quote);
   return (
-    <div className="quote-stage">
+    <div ref={stage} className="quote-stage">
       <section className="quote-panel" aria-label="오늘의 문구">
         <div className="quote-meta">
           <AccountButton />
